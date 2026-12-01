@@ -63,67 +63,93 @@ function Pass({ ok }: { ok: boolean }) {
   return <StatusMark status={ok ? "PASS" : "FAIL"} />;
 }
 
-function EquipmentPicker({
-  idPrefix,
-  kind,
-  label,
+function PvModulePicker({
   onChange,
   options,
   value,
 }: {
-  idPrefix: string;
-  kind: "inverter" | "pv_module";
-  label: string;
   onChange: (value: string) => void;
   options: CheckerEquipmentOption[];
   value: string;
 }) {
-  const isInverter = kind === "inverter";
-  const controlLabel = isInverter
-    ? "ค้นหาและเลือกรุ่นอินเวอร์เตอร์"
-    : "ค้นหาและเลือกรุ่นแผง PV";
+  const selectedOption = options.find((option) => option.value === value) ?? options[0];
+  const selectedManufacturer = selectedOption?.manufacturer ?? "";
+  const selectedModel = selectedOption?.model ?? "";
+  const manufacturers = [...new Set(options.map((option) => option.manufacturer))];
+  const models = [...new Set(
+    options
+      .filter((option) => option.manufacturer === selectedManufacturer)
+      .map((option) => option.model),
+  )];
+  const sizes = options.filter(
+    (option) =>
+      option.manufacturer === selectedManufacturer && option.model === selectedModel,
+  );
+
+  function selectFirstSize(manufacturer: string, model: string) {
+    const firstSize = options.find(
+      (option) => option.manufacturer === manufacturer && option.model === model,
+    );
+    if (firstSize) onChange(firstSize.value);
+  }
+
+  function selectManufacturer(manufacturer: string) {
+    const availableModels = options
+      .filter((option) => option.manufacturer === manufacturer)
+      .map((option) => option.model);
+    const nextModel = availableModels.includes(selectedModel)
+      ? selectedModel
+      : availableModels[0];
+    if (nextModel) selectFirstSize(manufacturer, nextModel);
+  }
 
   return (
-    <div className="picker">
-      <h2>{label}</h2>
-      <p className="picker__hint">
-        {isInverter
-          ? "ค้นหาได้จากยี่ห้อ ชื่อรุ่น ประเภท หรือกำลังไฟ"
-          : "ค้นหาได้จากยี่ห้อ ชื่อรุ่น หรือกำลังวัตต์ของแผง"}
-      </p>
-      <div className="picker__row">
+    <div className="picker picker--pv-module">
+      <h2>ข้อมูลแผง PV</h2>
+      <p className="picker__hint">เลือกตามลำดับเพื่อค้นหาขนาดแผงได้เร็วขึ้น</p>
+      <div className="pv-module-picker__filters">
         <div className="field-group">
-          <label htmlFor={`${idPrefix}-model`}>{controlLabel}</label>
+          <label htmlFor="pv-module-manufacturer">ยี่ห้อ</label>
           <ThemeSelect
-            id={`${idPrefix}-model`}
-            emptyMessage="ไม่พบอุปกรณ์ที่ตรงกับคำค้นหา"
-            onValueChange={onChange}
-            options={options.map((option) => ({
-              description: [
-                option.manufacturer,
-                isInverter
-                  ? inverterTypeLabels[option.inverterType ?? "string"] ?? option.inverterType
-                  : null,
-                option.primarySpec,
-                option.secondarySpec,
-              ].filter(Boolean).join(" · "),
-              label: option.model,
-              path: [
-                option.manufacturer,
-                ...(isInverter
-                  ? [inverterTypeLabels[option.inverterType ?? "string"] ?? option.inverterType ?? "On Grid"]
-                  : []),
-              ],
-              treeDescription: [option.primarySpec, option.secondarySpec].filter(Boolean).join(" · "),
-              value: option.value,
+            id="pv-module-manufacturer"
+            onValueChange={selectManufacturer}
+            options={manufacturers.map((manufacturer) => ({
+              label: manufacturer,
+              value: manufacturer,
             }))}
-            placeholder={controlLabel}
-            searchPlaceholder="ค้นหายี่ห้อ รุ่น หรือสเปก"
-            searchable
-            treeLabel={isInverter ? "Inverter" : "PV Module"}
-            value={value}
+            placeholder="เลือกยี่ห้อ"
+            value={selectedManufacturer}
           />
         </div>
+        <div className="field-group">
+          <label htmlFor="pv-module-model">รุ่น</label>
+          <ThemeSelect
+            id="pv-module-model"
+            onValueChange={(model) => selectFirstSize(selectedManufacturer, model)}
+            options={models.map((model) => ({
+              label: model,
+              value: model,
+            }))}
+            placeholder="เลือกรุ่น"
+            value={selectedModel}
+          />
+        </div>
+      </div>
+      <div className="field-group pv-module-picker__size">
+        <label htmlFor="pv-module-size">ขนาด</label>
+        <ThemeSelect
+          emptyMessage="ไม่พบขนาดที่ตรงกับยี่ห้อและรุ่นที่เลือก"
+          id="pv-module-size"
+          onValueChange={onChange}
+          options={sizes.map((option) => ({
+            description: option.secondarySpec,
+            label: option.primarySpec,
+            value: option.value,
+          }))}
+          placeholder="เลือกขนาด"
+          value={value}
+        />
+        <p className="field-help">ขนาดที่แสดงตรงกับยี่ห้อและรุ่นที่เลือก</p>
       </div>
     </div>
   );
@@ -507,10 +533,7 @@ export function CheckerWorkspace({
           options={inverterOptions}
           value={inverter}
         />
-        <EquipmentPicker
-          idPrefix="pv-module"
-          kind="pv_module"
-          label="ข้อมูลแผง PV"
+        <PvModulePicker
           onChange={(value) => {
             setPvModule(value);
             clearOverrides();

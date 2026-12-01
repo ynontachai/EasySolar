@@ -9373,48 +9373,60 @@ a {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.inverter-picker__filters {
+.inverter-picker__filters,
+.pv-module-picker__filters {
   display: grid;
   gap: 12px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .inverter-picker__filters .field-group,
-.inverter-picker__model {
+.inverter-picker__model,
+.pv-module-picker__filters .field-group,
+.pv-module-picker__size {
   margin-bottom: 0;
 }
 
-.inverter-picker__filters .theme-select__trigger > span {
+.inverter-picker__filters .theme-select__trigger > span,
+.pv-module-picker__filters .theme-select__trigger > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.inverter-picker__model {
+.inverter-picker__model,
+.pv-module-picker__size {
   margin-top: 12px;
 }
 
-.inverter-picker__model .theme-select__trigger {
+.inverter-picker__model .theme-select__trigger,
+.pv-module-picker__size .theme-select__trigger {
   min-height: 68px;
   padding: 10px 14px;
 }
 
 .inverter-picker__model .theme-select__value strong,
-.inverter-picker__model .theme-select__option strong {
+.inverter-picker__model .theme-select__option strong,
+.pv-module-picker__size .theme-select__value strong,
+.pv-module-picker__size .theme-select__option strong {
   font-size: 14px;
 }
 
 .inverter-picker__model .theme-select__value small,
-.inverter-picker__model .theme-select__option small {
+.inverter-picker__model .theme-select__option small,
+.pv-module-picker__size .theme-select__value small,
+.pv-module-picker__size .theme-select__option small {
   line-height: 1.45;
 }
 
-.inverter-picker__model .theme-select__list {
+.inverter-picker__model .theme-select__list,
+.pv-module-picker__size .theme-select__list {
   max-height: min(380px, 52vh);
 }
 
-.inverter-picker__model .field-help {
+.inverter-picker__model .field-help,
+.pv-module-picker__size .field-help {
   color: #667085;
   margin-top: 7px;
 }
@@ -10240,7 +10252,8 @@ a {
 
   .calc__pickers,
   .calc__specs,
-  .picker__row {
+  .picker__row,
+  .pv-module-picker__filters {
     grid-template-columns: 1fr;
   }
 

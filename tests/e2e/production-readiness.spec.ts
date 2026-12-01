@@ -15,14 +15,41 @@ for (const viewport of viewports) {
     await expect(page.locator("#calculator")).toBeVisible();
     await expect(page.locator("#inverter-model")).toContainText("10 kW");
     await expect(page.locator(".picker").first().locator(".field-group > label")).toHaveText([
-      "ค้นหาและเลือกรุ่นอินเวอร์เตอร์",
+      "ยี่ห้อ",
+      "ประเภท",
+      "รุ่น",
     ]);
     await expect(page.locator(".picker").nth(1).locator(".field-group > label")).toHaveText([
-      "ค้นหาและเลือกรุ่นแผง PV",
+      "ยี่ห้อ",
+      "รุ่น",
+      "ขนาด",
     ]);
+
+    const pvPickerLayout = await page.locator(".picker--pv-module").evaluate((picker) => {
+      const manufacturer = picker.querySelector("#pv-module-manufacturer")?.getBoundingClientRect();
+      const model = picker.querySelector("#pv-module-model")?.getBoundingClientRect();
+      const size = picker.querySelector("#pv-module-size")?.getBoundingClientRect();
+      if (!manufacturer || !model || !size) return null;
+      return {
+        manufacturer: { bottom: manufacturer.bottom, left: manufacturer.left, top: manufacturer.top, width: manufacturer.width },
+        model: { bottom: model.bottom, left: model.left, top: model.top, width: model.width },
+        size: { left: size.left, top: size.top, width: size.width },
+      };
+    });
+    expect(pvPickerLayout).not.toBeNull();
+    if (viewport.width <= 760) {
+      expect(pvPickerLayout!.model.top).toBeGreaterThan(pvPickerLayout!.manufacturer.bottom);
+      expect(Math.abs(pvPickerLayout!.size.width - pvPickerLayout!.manufacturer.width)).toBeLessThan(2);
+    } else {
+      expect(Math.abs(pvPickerLayout!.manufacturer.top - pvPickerLayout!.model.top)).toBeLessThan(2);
+      expect(pvPickerLayout!.model.left).toBeGreaterThan(pvPickerLayout!.manufacturer.left);
+      expect(pvPickerLayout!.size.width).toBeGreaterThan(pvPickerLayout!.manufacturer.width);
+    }
+    expect(pvPickerLayout!.size.top).toBeGreaterThan(pvPickerLayout!.model.bottom);
+
     await page.locator("#inverter-model").click();
     await expect(page.locator("#inverter-model-listbox")).toBeVisible();
-    await expect(page.getByPlaceholder("ค้นหายี่ห้อ รุ่น หรือสเปก")).toBeFocused();
+    await expect(page.getByPlaceholder("ค้นหารุ่นหรือสเปก")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("heading", { name: /รูปแบบการต่อที่เหมาะสม.*DC\/AC 1\.20–1\.50/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "MPPT 1 / MPPT 2", exact: true })).toBeVisible();
