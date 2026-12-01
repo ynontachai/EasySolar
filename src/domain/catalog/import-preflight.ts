@@ -16,6 +16,13 @@ export interface ImportPreflightModelResult {
   status: ImportPreflightModelStatus;
 }
 
+export interface ImportPreflightFamilyResult {
+  displayName: string;
+  identifier: string;
+  status: "EXISTING_FAMILY" | "NEW_FAMILY";
+  variantCount: number;
+}
+
 export interface ExtractedImportPreflightResult {
   canImport: boolean;
   manufacturer: {
@@ -24,10 +31,14 @@ export interface ExtractedImportPreflightResult {
     status: "EXISTING" | "NEW";
   };
   market: string;
+  families: ImportPreflightFamilyResult[];
+  familyErrors: string[];
   models: ImportPreflightModelResult[];
   revisionLabel: string;
   summary: {
     blocked: number;
+    existingFamilies: number;
+    newFamilies: number;
     newModels: number;
     newRevisions: number;
   };

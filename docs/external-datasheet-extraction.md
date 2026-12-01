@@ -38,6 +38,8 @@ Inverter template ไม่อนุญาตให้ประกอบ model i
 
 - PDF หนึ่งไฟล์สร้าง asset เดียว แต่ asset เชื่อมกับ Draft revision ได้หลายรายการ
 - `exact_model` ต้องไม่ซ้ำภายในไฟล์ผลลัพธ์
+- PV Module ทุก model ต้องระบุ `model_family` เป็น technical family identifier เดียวกันสำหรับ power variants ใน family นั้น และควรระบุ `model_family_display_name` เมื่อ Datasheet มีชื่อทางการตลาดชัดเจน
+- `model_family_display_name` ต้องแยก configuration ที่ต่างกัน เช่น `Sirius 2N+66` และ `Sirius 2N+78` แม้อยู่ใน series เดียวกัน
 - ทุก model ต้องระบุ `identifier_provenance`; model ที่ประกอบขึ้นต้องใช้กฎที่ template อนุญาตและมีหลักฐานจาก PDF
 - ทุก field ใน Template ต้องอยู่ในผลลัพธ์ แม้ AI ไม่พบค่า
 - ค่าที่ไม่พบใช้ `value: null` และ `status: "not_found"`

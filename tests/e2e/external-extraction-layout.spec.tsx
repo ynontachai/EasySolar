@@ -76,6 +76,8 @@ const preflightMarkup = renderToStaticMarkup(
             matchedName: "Huawei",
             status: "EXISTING",
           },
+          families: [],
+          familyErrors: [],
           market: "TH",
           models: [
             {
@@ -85,7 +87,13 @@ const preflightMarkup = renderToStaticMarkup(
             },
           ],
           revisionLabel: "Rev. 2026-11",
-          summary: { blocked: 1, newModels: 0, newRevisions: 0 },
+          summary: {
+            blocked: 1,
+            existingFamilies: 0,
+            newFamilies: 0,
+            newModels: 0,
+            newRevisions: 0,
+          },
         }}
       />
     </form>

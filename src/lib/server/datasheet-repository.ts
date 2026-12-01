@@ -42,6 +42,9 @@ export interface PublishedCatalogItem {
   category: "pv_module" | "inverter";
   downloadPath: string | null;
   exactModel: string;
+  familyId: string | null;
+  familyIdentifier: string | null;
+  familyName: string | null;
   id: string;
   imageAlt: string | null;
   imageAssetId: string | null;
@@ -384,6 +387,8 @@ export async function listPublishedCatalogPage(filters: {
     ? sql`AND (
         manufacturer.name ILIKE ${`%${search}%`}
         OR product_model.exact_model ILIKE ${`%${search}%`}
+        OR product_family.family_identifier ILIKE ${`%${search}%`}
+        OR product_family.display_name ILIKE ${`%${search}%`}
       )`
     : sql``;
   const categoryFilter = categories.length
@@ -398,6 +403,9 @@ export async function listPublishedCatalogPage(filters: {
       batteryVoltageClass: "lv" | "hv" | null;
       category: "pv_module" | "inverter";
       exactModel: string;
+      familyId: string | null;
+      familyIdentifier: string | null;
+      familyName: string | null;
       id: string;
       imageAlt: string | null;
       imageAssetId: string | null;
@@ -420,6 +428,9 @@ export async function listPublishedCatalogPage(filters: {
       product_model.id::text AS id,
       product_model.category,
       product_model.exact_model AS "exactModel",
+      product_family.id::text AS "familyId",
+      product_family.family_identifier AS "familyIdentifier",
+      product_family.display_name AS "familyName",
       primary_media.asset_id::text AS "imageAssetId",
       primary_media.alt_text AS "imageAlt",
       manufacturer.name AS manufacturer,
@@ -439,6 +450,7 @@ export async function listPublishedCatalogPage(filters: {
       (COUNT(*) OVER())::text AS "totalCount"
     FROM product_model
     JOIN manufacturer ON manufacturer.id = product_model.manufacturer_id
+    LEFT JOIN product_family ON product_family.id = product_model.product_family_id
     LEFT JOIN manufacturer_category_status
       ON manufacturer_category_status.manufacturer_id = manufacturer.id
       AND manufacturer_category_status.category = product_model.category
@@ -471,6 +483,7 @@ export async function listPublishedCatalogPage(filters: {
       ${categoryFilter}
     GROUP BY
       product_model.id,
+      product_family.id,
       manufacturer.name,
       primary_media.asset_id,
       primary_media.alt_text,
@@ -499,6 +512,9 @@ export async function listPublishedCatalogPage(filters: {
           ? `/api/v1/datasheets/${row.revisionId}/download`
           : null,
       exactModel: row.exactModel,
+      familyId: row.familyId,
+      familyIdentifier: row.familyIdentifier,
+      familyName: row.familyName,
       id: row.id,
       imageAlt: row.imageAlt,
       imageAssetId: row.imageAssetId,

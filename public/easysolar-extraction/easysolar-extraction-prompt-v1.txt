@@ -34,6 +34,8 @@ DOCUMENT READING
 - Pay special attention to tables where models are columns and specification fields are rows.
 - Distinguish values under different test conditions, such as STC, NOCT, maximum, nominal, and rated conditions.
 - Do not treat a product family name by itself as an exact model.
+- For every PV module variant, set model_family to the stable technical family identifier shared by its power variants, such as AIKO-A-MDE72Dw. Do not use the rated-power exact model as model_family.
+- When the PDF explicitly states a manufacturer marketing family name, set model_family_display_name to that full family variant, such as Stellar 3N+72. Keep distinct configurations such as Sirius 2N+66 and Sirius 2N+78 separate. If no marketing family name is stated, return null; do not infer one from the filename or outside knowledge.
 - Detect exact model identifiers exactly as written in the PDF.
 - Preserve punctuation, hyphens, suffixes, capitalization, and regional variants in exact model names.
 - If the PDF explicitly lists multiple models, create a separate model object for each model, except for the model-specific filename rule below.

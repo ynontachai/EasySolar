@@ -22,7 +22,7 @@ for (const viewport of viewports) {
     await expect(page.locator(".picker").nth(1).locator(".field-group > label")).toHaveText([
       "ยี่ห้อ",
       "รุ่น",
-      "ขนาด",
+      "กำลังแผง",
     ]);
 
     const pvPickerLayout = await page.locator(".picker--pv-module").evaluate((picker) => {

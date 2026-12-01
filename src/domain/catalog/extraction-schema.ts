@@ -266,6 +266,7 @@ export const extractedModelSchema = z
     exact_model: z.string().trim().min(1).max(200),
     identifier_provenance: identifierProvenanceSchema,
     model_family: z.string().trim().max(200).nullable().optional(),
+    model_family_display_name: z.string().trim().max(200).nullable().optional(),
     model_evidence: z
       .object({
         source_page: z.number().int().positive(),
@@ -645,6 +646,46 @@ export type ExtractedImportUploadIntent = z.infer<
 export type ExtractedImportPreflightInput = z.infer<
   typeof extractedImportPreflightSchema
 >;
+
+export interface ExtractedModelFamily {
+  displayName: string;
+  identifier: string;
+  models: ExtractedModel[];
+}
+
+export function groupExtractedModelFamilies(
+  extraction: ExtractedSpec,
+): { families: ExtractedModelFamily[]; errors: string[] } {
+  if (extraction.template_id !== "pv-module") return { families: [], errors: [] };
+
+  const grouped = new Map<string, ExtractedModelFamily>();
+  const errors: string[] = [];
+
+  for (const model of extraction.models) {
+    const identifier = model.model_family?.trim();
+    if (!identifier) {
+      errors.push(`Model ${model.exact_model} ไม่มี model_family`);
+      continue;
+    }
+
+    const key = identifier.toLocaleLowerCase("en-US");
+    const displayName = model.model_family_display_name?.trim() || identifier;
+    const current = grouped.get(key);
+    if (!current) {
+      grouped.set(key, { displayName, identifier, models: [model] });
+      continue;
+    }
+    if (current.displayName.toLocaleLowerCase("en-US") !== displayName.toLocaleLowerCase("en-US")) {
+      errors.push(
+        `Family ${identifier} มี model_family_display_name ไม่ตรงกัน (${current.displayName} / ${displayName})`,
+      );
+      continue;
+    }
+    current.models.push(model);
+  }
+
+  return { families: [...grouped.values()], errors };
+}
 
 function fieldValue(field: ExtractedField | undefined) {
   if (!field || field.value === null || field.status === "ambiguous" || field.status === "conflict") {

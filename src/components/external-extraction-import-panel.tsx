@@ -110,10 +110,32 @@ export function ImportPreflightPreview({
         </span>
       </div>
       <dl className="extraction-preflight__summary">
+        <div><dt>Family ใหม่</dt><dd>{preflight.summary.newFamilies}</dd></div>
+        <div><dt>Family เดิม</dt><dd>{preflight.summary.existingFamilies}</dd></div>
         <div><dt>เพิ่ม Model</dt><dd>{preflight.summary.newModels}</dd></div>
         <div><dt>เพิ่ม Revision</dt><dd>{preflight.summary.newRevisions}</dd></div>
         <div><dt>ต้องแก้ไข</dt><dd>{preflight.summary.blocked}</dd></div>
       </dl>
+      {preflight.families.length > 0 ? (
+        <ul aria-label="Product families" className="extraction-preflight__models">
+          {preflight.families.map((family) => (
+            <li key={family.identifier}>
+              <div>
+                <strong>{family.displayName}</strong>
+                <small>{family.identifier} · {family.variantCount} power variants</small>
+              </div>
+              <span className="preflight-model-state">
+                {family.status === "EXISTING_FAMILY" ? "ใช้ Family เดิม" : "เพิ่ม Family"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {preflight.familyErrors.length > 0 ? (
+        <ul className="extraction-preflight__error" role="alert">
+          {preflight.familyErrors.map((error) => <li key={error}>{error}</li>)}
+        </ul>
+      ) : null}
       <ul className="extraction-preflight__models">
         {preflight.models.map((model) => (
           <li key={model.exactModel}>

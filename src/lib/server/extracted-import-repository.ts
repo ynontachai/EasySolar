@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { ExtractedImportUploadIntent } from "@/domain/catalog/extraction-schema";
 import type { ExtractedImportPreflightInput } from "@/domain/catalog/extraction-schema";
+import { groupExtractedModelFamilies } from "@/domain/catalog/extraction-schema";
 import {
   classifyImportModels,
   type ExtractedImportPreflightResult,
@@ -34,6 +35,8 @@ export async function previewExtractedImport(
   `;
 
   let existingModels: ExistingImportModel[] = [];
+  const familyGroups = groupExtractedModelFamilies(input.extraction);
+  let existingFamilyIdentifiers = new Set<string>();
   if (manufacturer) {
     const normalizedModels = input.extraction.models.map((model) =>
       model.exact_model.toLocaleLowerCase("en-US"),
@@ -68,6 +71,23 @@ export async function previewExtractedImport(
       grouped.set(key, current);
     }
     existingModels = [...grouped.values()];
+
+    if (familyGroups.families.length > 0) {
+      const normalizedFamilies = familyGroups.families.map((family) =>
+        family.identifier.toLocaleLowerCase("en-US"),
+      );
+      const rows = await sql<Array<{ identifier: string }>>`
+        SELECT family_identifier AS identifier
+        FROM product_family
+        WHERE manufacturer_id = ${manufacturer.id}::uuid
+          AND category = ${category}
+          AND market = ${market}
+          AND lower(family_identifier) IN ${sql(normalizedFamilies)}
+      `;
+      existingFamilyIdentifiers = new Set(
+        rows.map((row) => row.identifier.toLocaleLowerCase("en-US")),
+      );
+    }
   }
 
   const models = classifyImportModels({
@@ -76,9 +96,18 @@ export async function previewExtractedImport(
     existingModels,
     revisionLabel: input.revisionLabel,
   });
-  const blocked = models.filter((model) =>
+  const blockedModels = models.filter((model) =>
     model.status === "REVISION_EXISTS" || model.status === "CATEGORY_CONFLICT"
   ).length;
+  const blocked = blockedModels + familyGroups.errors.length;
+  const families = familyGroups.families.map((family) => ({
+    displayName: family.displayName,
+    identifier: family.identifier,
+    status: existingFamilyIdentifiers.has(family.identifier.toLocaleLowerCase("en-US"))
+      ? "EXISTING_FAMILY" as const
+      : "NEW_FAMILY" as const,
+    variantCount: family.models.length,
+  }));
 
   return {
     canImport: blocked === 0,
@@ -87,11 +116,15 @@ export async function previewExtractedImport(
       matchedName: manufacturer?.name ?? null,
       status: manufacturer ? "EXISTING" : "NEW",
     },
+    families,
+    familyErrors: familyGroups.errors,
     market,
     models,
     revisionLabel: input.revisionLabel,
     summary: {
       blocked,
+      existingFamilies: families.filter((family) => family.status === "EXISTING_FAMILY").length,
+      newFamilies: families.filter((family) => family.status === "NEW_FAMILY").length,
       newModels: models.filter((model) => model.status === "NEW_MODEL").length,
       newRevisions: models.filter((model) => model.status === "NEW_REVISION").length,
     },
@@ -104,6 +137,14 @@ export async function createExtractedImportUploadRecord(
 ): Promise<ExtractedImportUploadRecord> {
   const sql = getDb();
   const storage = getStorageRuntimeConfig();
+  const familyGroups = groupExtractedModelFamilies(input.extraction);
+  if (familyGroups.errors.length > 0) {
+    throw new HttpError(
+      422,
+      "PV_MODEL_FAMILY_REQUIRED",
+      familyGroups.errors.join("; "),
+    );
+  }
 
   const [pendingImport] = await sql<
     Array<{ assetId: string; importId: string; objectKey: string }>
@@ -200,12 +241,54 @@ export async function createExtractedImportUploadRecord(
           `;
       if (!manufacturer) throw new Error("MANUFACTURER_INSERT_FAILED");
 
+      const familyIds = new Map<string, string>();
+      for (const family of familyGroups.families) {
+        const [productFamily] = await transaction<Array<{ id: string }>>`
+          INSERT INTO product_family (
+            manufacturer_id, category, family_identifier, display_name, market, status
+          ) VALUES (
+            ${manufacturer.id}::uuid,
+            ${category},
+            ${family.identifier},
+            ${family.displayName},
+            ${input.market.toUpperCase()},
+            'draft'
+          )
+          ON CONFLICT (
+            manufacturer_id,
+            category,
+            market,
+            lower(family_identifier)
+          ) DO UPDATE SET
+            display_name = CASE
+              WHEN product_family.display_name = product_family.family_identifier
+                AND EXCLUDED.display_name <> EXCLUDED.family_identifier
+              THEN EXCLUDED.display_name
+              ELSE product_family.display_name
+            END,
+            updated_at = now()
+          RETURNING id::text AS id
+        `;
+        if (!productFamily) throw new Error("PRODUCT_FAMILY_INSERT_FAILED");
+        familyIds.set(family.identifier.toLocaleLowerCase("en-US"), productFamily.id);
+      }
+
       const revisions: ExtractedImportUploadRecord["revisions"] = [];
       for (const [modelIndex, model] of input.extraction.models.entries()) {
+        const productFamilyId = model.model_family
+          ? familyIds.get(model.model_family.toLocaleLowerCase("en-US")) ?? null
+          : null;
         const matchedProducts = await transaction<
-          Array<{ category: "inverter" | "pv_module"; id: string }>
+          Array<{
+            category: "inverter" | "pv_module";
+            id: string;
+            productFamilyId: string | null;
+          }>
         >`
-          SELECT id::text AS id, category::text AS category
+          SELECT
+            id::text AS id,
+            category::text AS category,
+            product_family_id::text AS "productFamilyId"
           FROM product_model
           WHERE manufacturer_id = ${manufacturer.id}::uuid
             AND lower(exact_model) = lower(${model.exact_model})
@@ -220,15 +303,34 @@ export async function createExtractedImportUploadRecord(
             `Model ${model.exact_model} มีอยู่แล้วในประเภทอื่น`,
           );
         }
+        if (
+          matchedProduct?.productFamilyId &&
+          productFamilyId &&
+          matchedProduct.productFamilyId !== productFamilyId
+        ) {
+          throw new HttpError(
+            409,
+            "PRODUCT_MODEL_FAMILY_CONFLICT",
+            `Model ${model.exact_model} อยู่ใน Family อื่นแล้ว`,
+          );
+        }
 
         let productModelId = matchedProduct?.id;
+        if (matchedProduct && !matchedProduct.productFamilyId && productFamilyId) {
+          await transaction`
+            UPDATE product_model
+            SET product_family_id = ${productFamilyId}::uuid, updated_at = now()
+            WHERE id = ${matchedProduct.id}::uuid
+          `;
+        }
         if (!productModelId) {
           const [createdProduct] = await transaction<Array<{ id: string }>>`
             INSERT INTO product_model (
-              manufacturer_id, category, exact_model, market, status
+              manufacturer_id, category, product_family_id, exact_model, market, status
             ) VALUES (
               ${manufacturer.id}::uuid,
               ${category},
+              ${productFamilyId}::uuid,
               ${model.exact_model},
               ${input.market.toUpperCase()},
               'draft'

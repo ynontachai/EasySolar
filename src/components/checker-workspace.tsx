@@ -19,6 +19,9 @@ export interface CheckerEquipmentOption {
   inverterType: string | null;
   isDemo: boolean;
   manufacturer: string;
+  familyId: string | null;
+  familyIdentifier: string | null;
+  familyName: string | null;
   model: string;
   phaseCount: 1 | 3 | null;
   primarySpec: string;
@@ -74,39 +77,51 @@ function PvModulePicker({
 }) {
   const selectedOption = options.find((option) => option.value === value) ?? options[0];
   const selectedManufacturer = selectedOption?.manufacturer ?? "";
-  const selectedModel = selectedOption?.model ?? "";
+  const selectedFamilyKey = selectedOption?.familyId ?? selectedOption?.model ?? "";
   const manufacturers = [...new Set(options.map((option) => option.manufacturer))];
-  const models = [...new Set(
-    options
-      .filter((option) => option.manufacturer === selectedManufacturer)
-      .map((option) => option.model),
-  )];
+  const families = Array.from(
+    new Map(
+      options
+        .filter((option) => option.manufacturer === selectedManufacturer)
+        .map((option) => [
+          option.familyId ?? option.model,
+          {
+            identifier: option.familyIdentifier,
+            key: option.familyId ?? option.model,
+            name: option.familyName ?? option.model,
+          },
+        ]),
+    ).values(),
+  );
   const sizes = options.filter(
     (option) =>
-      option.manufacturer === selectedManufacturer && option.model === selectedModel,
+      option.manufacturer === selectedManufacturer &&
+      (option.familyId ?? option.model) === selectedFamilyKey,
   );
 
-  function selectFirstSize(manufacturer: string, model: string) {
+  function selectFirstSize(manufacturer: string, familyKey: string) {
     const firstSize = options.find(
-      (option) => option.manufacturer === manufacturer && option.model === model,
+      (option) =>
+        option.manufacturer === manufacturer &&
+        (option.familyId ?? option.model) === familyKey,
     );
     if (firstSize) onChange(firstSize.value);
   }
 
   function selectManufacturer(manufacturer: string) {
-    const availableModels = options
+    const availableFamilies = options
       .filter((option) => option.manufacturer === manufacturer)
-      .map((option) => option.model);
-    const nextModel = availableModels.includes(selectedModel)
-      ? selectedModel
-      : availableModels[0];
-    if (nextModel) selectFirstSize(manufacturer, nextModel);
+      .map((option) => option.familyId ?? option.model);
+    const nextFamily = availableFamilies.includes(selectedFamilyKey)
+      ? selectedFamilyKey
+      : availableFamilies[0];
+    if (nextFamily) selectFirstSize(manufacturer, nextFamily);
   }
 
   return (
     <div className="picker picker--pv-module">
       <h2>ข้อมูลแผง PV</h2>
-      <p className="picker__hint">เลือกตามลำดับเพื่อค้นหาขนาดแผงได้เร็วขึ้น</p>
+      <p className="picker__hint">เลือกยี่ห้อ รุ่น และกำลังแผงตามลำดับ</p>
       <div className="pv-module-picker__filters">
         <div className="field-group">
           <label htmlFor="pv-module-manufacturer">ยี่ห้อ</label>
@@ -127,31 +142,32 @@ function PvModulePicker({
           <label htmlFor="pv-module-model">รุ่น</label>
           <ThemeSelect
             id="pv-module-model"
-            onValueChange={(model) => selectFirstSize(selectedManufacturer, model)}
-            options={models.map((model) => ({
-              label: model,
-              value: model,
+            onValueChange={(familyKey) => selectFirstSize(selectedManufacturer, familyKey)}
+            options={families.map((family) => ({
+              description: family.identifier ?? undefined,
+              label: family.name,
+              value: family.key,
             }))}
             placeholder="เลือกรุ่น"
-            value={selectedModel}
+            value={selectedFamilyKey}
           />
         </div>
       </div>
       <div className="field-group pv-module-picker__size">
-        <label htmlFor="pv-module-size">ขนาด</label>
+        <label htmlFor="pv-module-size">กำลังแผง</label>
         <ThemeSelect
-          emptyMessage="ไม่พบขนาดที่ตรงกับยี่ห้อและรุ่นที่เลือก"
+          emptyMessage="ไม่พบกำลังแผงที่ตรงกับยี่ห้อและรุ่นที่เลือก"
           id="pv-module-size"
           onValueChange={onChange}
           options={sizes.map((option) => ({
-            description: option.secondarySpec,
+            description: `${option.model} · ${option.secondarySpec}`,
             label: option.primarySpec,
             value: option.value,
           }))}
-          placeholder="เลือกขนาด"
+          placeholder="เลือกกำลังแผง"
           value={value}
         />
-        <p className="field-help">ขนาดที่แสดงตรงกับยี่ห้อและรุ่นที่เลือก</p>
+        <p className="field-help">กำลังและ Exact model ที่แสดงตรงกับรุ่นที่เลือก</p>
       </div>
     </div>
   );

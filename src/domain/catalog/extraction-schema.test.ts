@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   extractedSpecSchema,
   extractionModelToSpecDefaults,
+  groupExtractedModelFamilies,
   pvExtractionFieldKeys,
   type ExtractedSpec,
 } from "./extraction-schema";
@@ -79,6 +80,34 @@ function pvOutput(): ExtractedSpec {
 describe("external datasheet extraction schema", () => {
   it("accepts a complete multi-field PV result with explicit missing values", () => {
     expect(extractedSpecSchema.safeParse(pvOutput()).success).toBe(true);
+  });
+
+  it("groups PV power variants under one product family", () => {
+    const output = pvOutput();
+    output.models[0].model_family = "AIKO-A-MDE72Dw";
+    output.models[0].model_family_display_name = "Stellar 3N+72";
+    output.models.push({
+      ...output.models[0],
+      exact_model: "AIKO-A655-MDE72Dw",
+    });
+    output.detected_model_count = 2;
+
+    const grouped = groupExtractedModelFamilies(output);
+    expect(grouped.errors).toEqual([]);
+    expect(grouped.families).toHaveLength(1);
+    expect(grouped.families[0]).toMatchObject({
+      displayName: "Stellar 3N+72",
+      identifier: "AIKO-A-MDE72Dw",
+    });
+    expect(grouped.families[0].models).toHaveLength(2);
+  });
+
+  it("blocks PV imports without a model family", () => {
+    const output = pvOutput();
+    output.models[0].model_family = null;
+    expect(groupExtractedModelFamilies(output).errors).toEqual([
+      "Model ES-550M ไม่มี model_family",
+    ]);
   });
 
   it("rejects duplicate exact models", () => {
@@ -269,6 +298,8 @@ describe("external datasheet extraction schema", () => {
     expect(prompt).toContain("filename-anchored identifier requires human review");
     expect(prompt).toContain("treat that PDF as model-specific");
     expect(prompt).toContain("Do not return sibling models");
+    expect(prompt).toContain("set model_family to the stable technical family identifier");
+    expect(prompt).toContain("set model_family_display_name");
   });
 
   it("requires prompt v1.2 in both extraction templates", () => {
