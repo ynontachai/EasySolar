@@ -149,6 +149,7 @@ function PvModulePicker({
               value: family.key,
             }))}
             placeholder="เลือกรุ่น"
+            showSelectedDescription={false}
             value={selectedFamilyKey}
           />
         </div>

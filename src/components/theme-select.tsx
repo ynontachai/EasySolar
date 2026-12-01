@@ -22,6 +22,7 @@ interface ThemeSelectProps {
   required?: boolean;
   searchPlaceholder?: string;
   searchable?: boolean;
+  showSelectedDescription?: boolean;
   tone?: "ink" | "paper";
   treeLabel?: string;
   value: string;
@@ -84,6 +85,7 @@ export function ThemeSelect({
   required = false,
   searchPlaceholder = "พิมพ์เพื่อค้นหา",
   searchable = false,
+  showSelectedDescription = true,
   tone = "paper",
   treeLabel,
   value,
@@ -259,7 +261,7 @@ export function ThemeSelect({
         role="combobox"
         type="button"
       >
-        {selectedOption?.description ? (
+        {showSelectedDescription && selectedOption?.description ? (
           <span className="theme-select__value">
             <strong>{selectedOption.label}</strong>
             <small>{selectedOption.description}</small>
