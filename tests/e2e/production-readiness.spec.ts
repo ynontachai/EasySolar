@@ -47,6 +47,11 @@ for (const viewport of viewports) {
     }
     expect(pvPickerLayout!.size.top).toBeGreaterThan(pvPickerLayout!.model.bottom);
 
+    await page.locator("#pv-module-manufacturer").click();
+    await expect(page.locator("#pv-module-manufacturer-listbox")).toBeVisible();
+    await expect(page.getByPlaceholder("ค้นหายี่ห้อ")).toBeFocused();
+    await page.keyboard.press("Escape");
+
     await page.locator("#inverter-model").click();
     await expect(page.locator("#inverter-model-listbox")).toBeVisible();
     await expect(page.getByPlaceholder("ค้นหารุ่นหรือสเปก")).toBeFocused();

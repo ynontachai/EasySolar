@@ -118,6 +118,8 @@ function PvModulePicker({
               value: manufacturer,
             }))}
             placeholder="เลือกยี่ห้อ"
+            searchable
+            searchPlaceholder="ค้นหายี่ห้อ"
             value={selectedManufacturer}
           />
         </div>
