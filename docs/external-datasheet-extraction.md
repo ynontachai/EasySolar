@@ -57,3 +57,17 @@ Inverter template ไม่อนุญาตให้ประกอบ model i
 - ชื่อ PDF ต้องตรงกับ `source_document.filename` ใน JSON
 - ระบบตรวจว่าเลขหน้าอ้างอิงไม่เกิน `source_document.page_count` แต่ยังไม่ได้นับหน้าจากไฟล์ PDF โดยตรง
 - หากอัปโหลดไป Object Storage ไม่สำเร็จ Draft จะค้างในสถานะรอไฟล์และต้องลบหรือลองใหม่ผ่านงานดูแลระบบ
+
+## Agent import (Claude Code / Codex)
+
+ผู้ดูแลสั่งให้ Agent อ่านโฟลเดอร์ PDF แทนการใช้ Chat ภายนอก ขั้นตอนอยู่ใน
+`.claude/skills/import-datasheets/SKILL.md` และสคริปต์ `scripts/datasheet-import.mjs`
+
+- `assess` คือ dry run: preflight เดิม + hesitation index ต่อ Model (0-100)
+- `commit --yes` อัปโหลด PDF สร้าง Draft แล้ว force-verify เฉพาะ Model ที่ hesitation <= 10, ผ่านเช็คฟิสิกส์
+  และ schema; `--publish` รอ malware scan แล้ว publish ต่อ
+- Server คำนวณ hesitation ใหม่เองทุกครั้ง (`src/domain/catalog/import-confidence.ts`)
+- Force-verify ข้ามเฉพาะการติ๊กยืนยันและ four-eyes บันทึก `forced.source = "ai_import"` พร้อม batch id
+  βVmp แบบ derived, model ที่ประกอบชื่อ, ค่าวิกฤตที่หาย หรือความมั่นใจต่ำ ไม่ผ่านเกณฑ์เสมอ
+- Inverter ต้องมี `<name>.supplement.json` สำหรับ phase count (และ battery class ของ Hybrid)
+  เพราะ template v1.1 ไม่มี field นี้

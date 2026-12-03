@@ -66,6 +66,14 @@ export function ReviewQueueItem({
         </div>
         <div className="review-item__head-actions">
           <span className="admin-status">{stateLabels[row.state]}</span>
+          {row.aiImportBatchId ? (
+            <span
+              className="admin-status"
+              title={`ยืนยันโดยระบบ import ชุด ${row.aiImportBatchId} ยังไม่มีคนตรวจ`}
+            >
+              AI import · ยังไม่มีคนตรวจ
+            </span>
+          ) : null}
           {canDeleteDraft && row.state === "draft" ? (
             <details className="review-item__menu">
               <summary aria-label={`เมนู Draft ${row.exactModel} ${row.revisionLabel}`}>
