@@ -24,6 +24,10 @@ const contentSecurityPolicy = [
   `script-src 'self' 'unsafe-inline'${isProduction ? "" : " 'unsafe-eval'"}`,
   ...(isProduction ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
+const embeddedPdfContentSecurityPolicy = contentSecurityPolicy.replace(
+  "frame-ancestors 'none'",
+  "frame-ancestors 'self'",
+);
 
 const securityHeaders = [
   { key: "Content-Security-Policy", value: contentSecurityPolicy },
@@ -42,7 +46,18 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      {
+        // The authenticated PDF preview is the sole route allowed to render inside an
+        // EasySolar frame. Keeping this override exact preserves DENY for every other page.
+        source: "/api/v1/admin/datasheets/revisions/:revisionId/preview",
+        headers: [
+          { key: "Content-Security-Policy", value: embeddedPdfContentSecurityPolicy },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        ],
+      },
+    ];
   },
   // EasySolar is a single landing page; legacy routes land there. Temporary
   // redirects keep the old pages restorable.

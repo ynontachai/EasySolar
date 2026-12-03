@@ -118,3 +118,13 @@ test("production responses include security headers", async ({ request }) => {
   expect(response.headers()["x-content-type-options"]).toBe("nosniff");
   expect(response.headers()["x-frame-options"]).toBe("DENY");
 });
+
+test("authenticated PDF preview is frameable only by EasySolar", async ({ request }) => {
+  const response = await request.get(
+    "/api/v1/admin/datasheets/revisions/00000000-0000-4000-8000-000000000000/preview",
+    { maxRedirects: 0 },
+  );
+
+  expect(response.headers()["content-security-policy"]).toContain("frame-ancestors 'self'");
+  expect(response.headers()["x-frame-options"]).toBe("SAMEORIGIN");
+});

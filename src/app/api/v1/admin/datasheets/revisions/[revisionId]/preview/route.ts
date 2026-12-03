@@ -10,7 +10,15 @@ interface RouteContext {
   params: Promise<{ revisionId: string }>;
 }
 
-export async function GET(_request: Request, context: RouteContext) {
+const forwardedPdfHeaders = [
+  "accept-ranges",
+  "content-length",
+  "content-range",
+  "etag",
+  "last-modified",
+] as const;
+
+export async function GET(request: Request, context: RouteContext) {
   try {
     await requireAdminPrincipal(["account_admin", "reviewer", "super_admin"]);
     const { revisionId: rawRevisionId } = await context.params;
@@ -21,7 +29,38 @@ export async function GET(_request: Request, context: RouteContext) {
 
     const asset = await findAdminPreviewableDatasheet(revisionId.data);
     const signedUrl = await createDatasheetDownloadUrl(asset);
-    return Response.redirect(signedUrl, 307);
+    const upstreamRequestHeaders = new Headers();
+    const range = request.headers.get("range");
+    const ifRange = request.headers.get("if-range");
+    if (range) upstreamRequestHeaders.set("range", range);
+    if (ifRange) upstreamRequestHeaders.set("if-range", ifRange);
+
+    // Serve the PDF through this same-origin route. Redirecting the iframe to object
+    // storage makes the browser apply the storage origin's framing policy and leaves the
+    // native PDF viewer blank. Forward Range so large PDFs still load incrementally.
+    const upstream = await fetch(signedUrl, {
+      cache: "no-store",
+      headers: upstreamRequestHeaders,
+    });
+    if (![200, 206, 416].includes(upstream.status)) {
+      throw new HttpError(502, "DATASHEET_PREVIEW_FETCH_FAILED", "โหลด PDF preview ไม่สำเร็จ");
+    }
+
+    const responseHeaders = new Headers({
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": upstream.headers.get("content-disposition") ?? "inline",
+      "Content-Type": "application/pdf",
+      "X-Content-Type-Options": "nosniff",
+    });
+    for (const header of forwardedPdfHeaders) {
+      const value = upstream.headers.get(header);
+      if (value) responseHeaders.set(header, value);
+    }
+
+    return new Response(upstream.body, {
+      headers: responseHeaders,
+      status: upstream.status,
+    });
   } catch (error) {
     return errorResponse(error);
   }
