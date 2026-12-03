@@ -24,6 +24,8 @@ import { getDb } from "./db";
 import { HttpError } from "./http-error";
 
 export interface ReviewQueueRow {
+  // Batch id when the agent import force-verified this revision without a human check.
+  aiImportBatchId: string | null;
   assetState: AssetState | null;
   category: "inverter" | "pv_module";
   criticalFields: string[];
@@ -62,6 +64,14 @@ export async function listReviewQueue(): Promise<ReviewQueueRow[]> {
       datasheet_revision.state::text AS state,
       datasheet_revision.spec_entered_by::text AS "specEnteredBy",
       (datasheet_revision.source_url IS NOT NULL) AS "hasSourceUrl",
+      (
+        SELECT verification_event.new_value #>> '{forced,batchId}'
+        FROM verification_event
+        WHERE verification_event.datasheet_revision_id = datasheet_revision.id
+          AND verification_event.new_value #>> '{forced,source}' = 'ai_import'
+        ORDER BY verification_event.created_at DESC
+        LIMIT 1
+      ) AS "aiImportBatchId",
       asset.state::text AS "assetState",
       product_model.id::text AS "productModelId",
       product_model.exact_model AS "exactModel",
@@ -270,6 +280,9 @@ export async function applyReviewAction(input: {
   action: RevisionAction;
   actor: AdminPrincipal;
   confirmedFields: string[];
+  // Set only by the agent import path. Skips the manual tick list and the four-eyes rule for
+  // a revision the server itself judged confident. Recorded in verification_event and audit.
+  force?: { batchId: string; hesitation: number };
   note: string | null;
   overrideReason: string | null;
   reason: string | null;
@@ -371,7 +384,7 @@ export async function applyReviewAction(input: {
         overrideReason: input.overrideReason,
         specEnteredBy: revision.specEnteredBy,
       });
-      if (!fourEyes.allowed) {
+      if (!fourEyes.allowed && !input.force) {
         throw new HttpError(
           403,
           "FOUR_EYES_REQUIRED",
@@ -409,7 +422,9 @@ export async function applyReviewAction(input: {
         sourcePages: revision.sourcePages,
         state: revision.state,
       });
-      if (!gate.ready) throw new HttpError(409, "VERIFY_GATES_FAILED", gate.blockers.join(" · "));
+      if (!gate.ready && !input.force) {
+        throw new HttpError(409, "VERIFY_GATES_FAILED", gate.blockers.join(" · "));
+      }
     }
 
     if (input.action === "publish") {
@@ -479,6 +494,7 @@ export async function applyReviewAction(input: {
         ${transaction.json({
           confirmedFields: input.confirmedFields,
           bifacialPolicy: revision.isBifacial ? "front_side_only_system_override" : null,
+          forced: input.force ? { ...input.force, source: "ai_import" } : null,
           selfVerified: input.action === "verify" && revision.specEnteredBy === input.actor.userId,
           state: next,
         })},
@@ -499,6 +515,7 @@ export async function applyReviewAction(input: {
         ${transaction.json({ state: revision.state })},
         ${transaction.json({
           bifacialPolicy: revision.isBifacial ? "front_side_only_system_override" : null,
+          forced: input.force ? { ...input.force, source: "ai_import" } : null,
           state: next,
         })}
       )
