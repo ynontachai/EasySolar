@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { CheckCircle2, LoaderCircle, MoreHorizontal, RefreshCw, Trash2 } from "lucide-react";
 import {
   reviewRevisionAction,
@@ -55,9 +55,24 @@ export function ReviewQueueItem({
 }) {
   const [state, action, isPending] = useActionState(reviewRevisionAction, initialState);
   const fields = row.criticalFields;
+  const [confirmedFieldState, setConfirmedFieldState] = useState<Set<string>>(() => new Set());
+  const confirmedFields = new Set(
+    [...confirmedFieldState].filter((field) => fields.includes(field)),
+  );
+  const allFieldsConfirmed = fields.length > 0 && confirmedFields.size === fields.length;
+  const someFieldsConfirmed = confirmedFields.size > 0 && !allFieldsConfirmed;
   const assetStatus = assetReviewStatus(row.assetState, row.hasSourceUrl);
   const canOpenSpec =
     canEnterSpec && (row.state === "draft" || row.state === "extracted_unverified");
+
+  function toggleConfirmedField(field: string, checked: boolean) {
+    setConfirmedFieldState((current) => {
+      const next = new Set(current);
+      if (checked) next.add(field);
+      else next.delete(field);
+      return next;
+    });
+  }
 
   return (
     <form
@@ -135,9 +150,34 @@ export function ReviewQueueItem({
       {row.state === "extracted_unverified" ? (
         <fieldset className="review-item__confirm">
           <legend>ยืนยันค่าเทียบกับ Datasheet</legend>
+          <div className="review-item__confirm-all">
+            <label>
+              <input
+                aria-checked={someFieldsConfirmed ? "mixed" : allFieldsConfirmed}
+                checked={allFieldsConfirmed}
+                disabled={isPending || fields.length === 0}
+                onChange={() => {
+                  setConfirmedFieldState(allFieldsConfirmed ? new Set() : new Set(fields));
+                }}
+                ref={(input) => {
+                  if (input) input.indeterminate = someFieldsConfirmed;
+                }}
+                type="checkbox"
+              />
+              เลือกทั้งหมด
+            </label>
+            <span aria-live="polite">เลือกแล้ว {confirmedFields.size}/{fields.length}</span>
+          </div>
           {fields.map((field) => (
             <label key={field}>
-              <input name="confirmedFields" type="checkbox" value={field} />
+              <input
+                checked={confirmedFields.has(field)}
+                disabled={isPending}
+                name="confirmedFields"
+                onChange={(event) => toggleConfirmedField(field, event.target.checked)}
+                type="checkbox"
+                value={field}
+              />
               {fieldLabels[field] ?? field}
             </label>
           ))}

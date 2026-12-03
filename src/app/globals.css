@@ -8391,6 +8391,29 @@ a {
   padding: 0 6px;
 }
 
+.review-item__confirm-all {
+  align-items: center;
+  background: #f8f6ef;
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  min-height: 48px;
+  padding: 8px 10px;
+}
+
+.review-item__confirm-all label {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 32px;
+}
+
+.review-item__confirm-all span {
+  color: #667085;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .review-item__confirm label,
 .review-item label {
   align-items: center;
@@ -8515,6 +8538,12 @@ a {
 
   .review-item__confirm {
     grid-template-columns: 1fr;
+  }
+
+  .review-item__confirm-all {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
   }
 
   .review-item__actions .button {

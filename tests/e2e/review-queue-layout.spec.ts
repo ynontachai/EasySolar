@@ -24,6 +24,14 @@ const markup = `
             <li data-tone="warning">อัปโหลดแล้ว · กำลังรอ Malware scan</li>
             <li>ไม่มีลิงก์แหล่งข้อมูลทางการ</li>
           </ul>
+          <fieldset class="review-item__confirm">
+            <legend>ยืนยันค่าเทียบกับ Datasheet</legend>
+            <div class="review-item__confirm-all">
+              <label><input type="checkbox">เลือกทั้งหมด</label><span>เลือกแล้ว 0/4</span>
+            </div>
+            <label><input type="checkbox">Voc</label>
+            <label><input type="checkbox">Vmp</label>
+          </fieldset>
           <div class="review-item__actions">
             <button class="button button--sun" disabled type="button">Publish</button>
             <button class="button button--outline" type="button">สั่งสแกนอีกครั้ง</button>
@@ -45,9 +53,11 @@ for (const viewport of [
     await page.setContent(`<style>${css}</style>${markup}`);
 
     await expect(page.getByText("อัปโหลดแล้ว · กำลังรอ Malware scan")).toBeVisible();
-    await expect(page.getByLabel("เลือกทั้งหมด")).toBeVisible();
+    await expect(page.locator(".review-bulk").getByLabel("เลือกทั้งหมด")).toBeVisible();
     await expect(page.getByRole("button", { name: "Publish (1)" })).toBeVisible();
     await expect(page.getByRole("button", { name: "ลบ Draft (1)" })).toBeVisible();
+    await expect(page.locator(".review-item__confirm").getByLabel("เลือกทั้งหมด")).toBeVisible();
+    await expect(page.getByText("เลือกแล้ว 0/4")).toBeVisible();
     await expect(page.getByRole("button", { exact: true, name: "Publish" })).toBeDisabled();
     await expect(page.getByRole("button", { name: "สั่งสแกนอีกครั้ง" })).toBeVisible();
     expect(
@@ -55,6 +65,10 @@ for (const viewport of [
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
       ),
     ).toBe(false);
-    expect(await page.getByLabel("เลือกทั้งหมด").evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(24);
+    expect(
+      await page.locator(".review-item__confirm").getByLabel("เลือกทั้งหมด").evaluate(
+        (element) => element.getBoundingClientRect().height,
+      ),
+    ).toBeGreaterThanOrEqual(24);
   });
 }
