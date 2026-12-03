@@ -15,7 +15,12 @@ import {
 import type { RevisionAction } from "@/domain/catalog/review-workflow";
 import { requireAdminPrincipal } from "@/lib/server/admin-auth";
 import { HttpError } from "@/lib/server/http-error";
-import { applyReviewAction, deleteDraftRevision, enterRevisionSpec } from "@/lib/server/review-repository";
+import {
+  applyReviewAction,
+  deleteDraftRevision,
+  enterRevisionSpec,
+  listReviewQueue,
+} from "@/lib/server/review-repository";
 import { deleteStoredObject } from "@/lib/server/object-storage";
 import { dispatchDatasheetScanner } from "@/lib/server/scan-dispatch";
 
@@ -31,6 +36,108 @@ const successCopy: Record<RevisionAction, string> = {
   reject: "ส่งกลับไปแก้ไขแล้ว",
   verify: "ยืนยันสเปกแล้ว พร้อม Publish",
 };
+
+const bulkRevisionIdsSchema = z.array(z.string().uuid()).min(1).max(100);
+
+function parseBulkRevisionIds(formData: FormData, name: string) {
+  return bulkRevisionIdsSchema.safeParse([...new Set(formData.getAll(name).map(String))]);
+}
+
+async function removeDraftAndStoredFiles(input: {
+  actor: Awaited<ReturnType<typeof requireAdminPrincipal>>;
+  revisionId: string;
+}) {
+  const result = await deleteDraftRevision(input);
+  const cleanupResults = await Promise.allSettled(
+    result.cleanupObjects.map(async (asset) => {
+      if (asset.storageProvider !== "s3") throw new Error("UNSUPPORTED_STORAGE_PROVIDER");
+      await deleteStoredObject({ bucket: asset.bucket, objectKey: asset.objectKey });
+    }),
+  );
+  return cleanupResults.some((cleanup) => cleanup.status === "rejected");
+}
+
+export async function bulkReviewRevisionAction(
+  _state: ReviewActionState,
+  formData: FormData,
+): Promise<ReviewActionState> {
+  const intent = formData.get("intent");
+  const fieldName = intent === "bulk_publish" ? "publishRevisionIds" : "deleteRevisionIds";
+  const parsedIds = parseBulkRevisionIds(formData, fieldName);
+  if (!parsedIds.success) {
+    return { message: "กรุณาเลือกรายการที่ดำเนินการได้อย่างน้อย 1 รายการ", status: "error" };
+  }
+
+  const succeeded: string[] = [];
+  const failed: string[] = [];
+  let cleanupFailed = false;
+
+  try {
+    if (intent === "bulk_publish") {
+      const principal = await requireAdminPrincipal(["account_admin", "reviewer", "super_admin"]);
+      const selectedIds = new Set(parsedIds.data);
+      const selectedRows = (await listReviewQueue()).filter((row) => selectedIds.has(row.revisionId));
+      const productModelIds = selectedRows.map((row) => row.productModelId);
+      if (new Set(productModelIds).size !== productModelIds.length) {
+        return {
+          message: "Publish หลาย revision ของ Model เดียวกันพร้อมกันไม่ได้ กรุณาเลือกเพียง revision เดียวต่อ Model",
+          status: "error",
+        };
+      }
+      for (const revisionId of parsedIds.data) {
+        try {
+          await applyReviewAction({
+            action: "publish",
+            actor: principal,
+            confirmedFields: [],
+            note: null,
+            overrideReason: null,
+            reason: null,
+            revisionId,
+          });
+          succeeded.push(revisionId);
+        } catch (error) {
+          failed.push(error instanceof HttpError ? error.message : revisionId);
+        }
+      }
+    } else if (intent === "bulk_delete_draft") {
+      const principal = await requireAdminPrincipal(["account_admin", "super_admin"]);
+      for (const revisionId of parsedIds.data) {
+        try {
+          cleanupFailed = (await removeDraftAndStoredFiles({ actor: principal, revisionId })) || cleanupFailed;
+          succeeded.push(revisionId);
+        } catch (error) {
+          failed.push(error instanceof HttpError ? error.message : revisionId);
+        }
+      }
+    } else {
+      return { message: "ไม่รู้จัก bulk action ที่ส่งมา", status: "error" };
+    }
+
+    revalidatePath("/admin/equipment");
+    revalidatePath("/equipment");
+    revalidatePath("/checker");
+
+    const verb = intent === "bulk_publish" ? "Publish" : "ลบ Draft";
+    if (failed.length > 0) {
+      return {
+        message: `${verb} สำเร็จ ${succeeded.length} รายการ · ไม่สำเร็จ ${failed.length} รายการ: ${failed[0]}`,
+        status: "error",
+      };
+    }
+    return {
+      message: cleanupFailed
+        ? `${verb} สำเร็จ ${succeeded.length} รายการ แต่มีไฟล์ใน Storage ที่ลบไม่ครบ`
+        : `${verb} สำเร็จ ${succeeded.length} รายการ`,
+      status: "success",
+    };
+  } catch (error) {
+    return {
+      message: error instanceof HttpError ? error.message : "ดำเนินการหลายรายการไม่สำเร็จ",
+      status: "error",
+    };
+  }
+}
 
 interface ParsedReview {
   confirmedFields: string[];
@@ -119,14 +226,10 @@ export async function reviewRevisionAction(
 
     try {
       const principal = await requireAdminPrincipal(["account_admin", "super_admin"]);
-      const result = await deleteDraftRevision({ actor: principal, revisionId: revisionId.data });
-      const cleanupResults = await Promise.allSettled(
-        result.cleanupObjects.map(async (asset) => {
-          if (asset.storageProvider !== "s3") throw new Error("UNSUPPORTED_STORAGE_PROVIDER");
-          await deleteStoredObject({ bucket: asset.bucket, objectKey: asset.objectKey });
-        }),
-      );
-      const cleanupFailed = cleanupResults.some((cleanup) => cleanup.status === "rejected");
+      const cleanupFailed = await removeDraftAndStoredFiles({
+        actor: principal,
+        revisionId: revisionId.data,
+      });
 
       revalidatePath("/admin/equipment");
       return {

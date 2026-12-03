@@ -43,10 +43,14 @@ const fieldLabels: Record<string, string> = {
 export function ReviewQueueItem({
   canDeleteDraft,
   canEnterSpec,
+  isSelected,
+  onSelectedChange,
   row,
 }: {
   canDeleteDraft: boolean;
   canEnterSpec: boolean;
+  isSelected?: boolean;
+  onSelectedChange?: (selected: boolean) => void;
   row: ReviewQueueRow;
 }) {
   const [state, action, isPending] = useActionState(reviewRevisionAction, initialState);
@@ -56,13 +60,30 @@ export function ReviewQueueItem({
     canEnterSpec && (row.state === "draft" || row.state === "extracted_unverified");
 
   return (
-    <form action={action} className="review-item" aria-labelledby={`review-${row.revisionId}`}>
+    <form
+      action={action}
+      className="review-item"
+      data-selected={isSelected ? "true" : "false"}
+      aria-labelledby={`review-${row.revisionId}`}
+    >
       <input name="revisionId" type="hidden" value={row.revisionId} />
       <div className="review-item__head">
-        <div>
+        <div className="review-item__identity">
+          {onSelectedChange ? (
+            <label className="review-item__select">
+              <input
+                aria-label={`เลือก ${row.exactModel} ${row.revisionLabel}`}
+                checked={isSelected}
+                onChange={(event) => onSelectedChange(event.target.checked)}
+                type="checkbox"
+              />
+            </label>
+          ) : null}
+          <div>
           <small>{row.manufacturer} · {row.category === "pv_module" ? "PV Module" : "Inverter"}</small>
           <h3 id={`review-${row.revisionId}`}>{row.exactModel}</h3>
           <p>{row.revisionLabel}</p>
+          </div>
         </div>
         <div className="review-item__head-actions">
           <span className="admin-status">{stateLabels[row.state]}</span>

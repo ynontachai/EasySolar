@@ -4,7 +4,7 @@ import { ShieldAlert } from "lucide-react";
 import { DatasheetUploadPanel } from "@/components/datasheet-upload-panel";
 import { ExternalExtractionImportPanel } from "@/components/external-extraction-import-panel";
 import { InverterZipImportPanel } from "@/components/inverter-zip-import-panel";
-import { ReviewQueueItem } from "@/components/review-queue-item";
+import { ReviewQueueList } from "@/components/review-queue-list";
 import { ScanQueueStatus } from "@/components/scan-queue-status";
 import { isDatabaseConfigured } from "@/lib/server/db";
 import { requireAdminPage } from "@/lib/server/admin-auth";
@@ -69,16 +69,11 @@ export default async function AdminEquipmentPage() {
             <p>อัปโหลด Datasheet ด้านบนเพื่อเริ่ม revision ใหม่</p>
           </div>
         ) : (
-          <div className="review-queue__list">
-            {queue.map((row) => (
-              <ReviewQueueItem
-                canDeleteDraft={canDeleteDraft}
-                canEnterSpec={canEnterSpec}
-                key={row.revisionId}
-                row={row}
-              />
-            ))}
-          </div>
+          <ReviewQueueList
+            canDeleteDraft={canDeleteDraft}
+            canEnterSpec={canEnterSpec}
+            rows={queue}
+          />
         )}
       </section>
     </main>

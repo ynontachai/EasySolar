@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
-import { CheckCircle2, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { useActionState, useId, useRef, useState } from "react";
+import { CheckCircle2, ExternalLink, Eye, FileText, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import {
   enterSpecAction,
   type ReviewActionState,
@@ -74,25 +74,69 @@ function ValueWithPage({
   defaultValue,
   label,
   name,
+  onPreviewPage,
   values,
 }: {
   defaultValue?: string;
   label: string;
   name: string;
+  onPreviewPage: (reference: string) => void;
   values: Record<string, string>;
 }) {
+  const pageValue = values[`sourcePages.${name}`];
   return (
     <div className="spec-form__row">
       <ValueInput defaultValue={defaultValue} label={label} name={name} />
-      <label>
-        <span>หน้า</span>
+      <PageReferenceInput
+        defaultValue={pageValue}
+        name={`sourcePages.${name}`}
+        onPreviewPage={onPreviewPage}
+      />
+    </div>
+  );
+}
+
+function PageReferenceInput({
+  defaultValue,
+  disabled = false,
+  label = "หน้าอ้างอิง",
+  name,
+  onPreviewPage,
+}: {
+  defaultValue?: string;
+  disabled?: boolean;
+  label?: string;
+  name: string;
+  onPreviewPage: (reference: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
+
+  return (
+    <div className="spec-form__page-reference">
+      <label htmlFor={inputId}><span>{label}</span></label>
+      <span className="spec-form__page-control">
         <input
-          defaultValue={values[`sourcePages.${name}`]}
+          defaultValue={defaultValue}
+          disabled={disabled}
+          id={inputId}
           maxLength={40}
-          name={`sourcePages.${name}`}
+          name={name}
+          onFocus={(event) => onPreviewPage(event.currentTarget.value)}
+          onChange={(event) => onPreviewPage(event.currentTarget.value)}
+          ref={inputRef}
           type="text"
         />
-      </label>
+        <button
+          aria-label={`เปิด ${label} ใน PDF`}
+          disabled={disabled}
+          onClick={() => onPreviewPage(inputRef.current?.value ?? "")}
+          title="เปิดหน้านี้ใน PDF"
+          type="button"
+        >
+          <Eye size={16} aria-hidden="true" />
+        </button>
+      </span>
     </div>
   );
 }
@@ -108,6 +152,18 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
   const [batteryVoltageClass, setBatteryVoltageClass] = useState(
     values.batteryVoltageClass ?? "none",
   );
+  const firstSourcePage = Object.entries(values).find(
+    ([key, value]) => key.startsWith("sourcePages.") && /\d/.test(value),
+  )?.[1];
+  const [previewPage, setPreviewPage] = useState(() => firstSourcePage?.match(/\d+/)?.[0] ?? "1");
+  const previewUrl = target.hasPdfPreview
+    ? `/api/v1/admin/datasheets/revisions/${target.revisionId}/preview`
+    : null;
+
+  function showReferencePage(reference: string) {
+    const page = reference.match(/\d+/)?.[0];
+    if (page) setPreviewPage(page);
+  }
 
   const initialTrackers = target.trackers.length
     ? target.trackers.map((tracker, index) => ({ id: index, values: tracker }))
@@ -134,10 +190,13 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
           <p className="eyebrow">{isPv ? "PV Module" : "Inverter"}</p>
           <h2>ค่าจาก Datasheet</h2>
           <p>
-            กรอกค่าตามหน้า Datasheet ทุกค่าที่มี * และระบุหน้าอ้างอิง ผู้ที่กรอกสเปกจะยืนยันเองไม่ได้
+            กรอกค่าตาม Datasheet และระบุหน้าอ้างอิง กดไอคอนรูปตาเพื่อเปิด PDF ไปยังหน้าที่ต้องการตรวจ
           </p>
         </div>
       </div>
+
+      <div className="spec-workspace">
+        <div className="spec-workspace__editor">
 
       {isPv ? (
         <>
@@ -149,6 +208,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 key={field.name}
                 label={`${field.label} *`}
                 name={field.name}
+                onPreviewPage={showReferencePage}
                 values={values}
               />
             ))}
@@ -177,6 +237,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 key={field.name}
                 label={field.label}
                 name={field.name}
+                onPreviewPage={showReferencePage}
                 values={values}
               />
             ))}
@@ -185,6 +246,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 defaultValue={values.betaVmpPercentPerC}
                 label="βVmp (%/°C) *"
                 name="betaVmpPercentPerC"
+                onPreviewPage={showReferencePage}
                 values={values}
               />
             ) : null}
@@ -248,15 +310,12 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                   <option value="3">3 Phase</option>
                 </select>
               </label>
-              <label>
-                <span>หน้า *</span>
-                <input
-                  defaultValue={values["sourcePages.phaseCount"]}
-                  maxLength={40}
-                  name="sourcePages.phaseCount"
-                  type="text"
-                />
-              </label>
+              <PageReferenceInput
+                defaultValue={values["sourcePages.phaseCount"]}
+                label="หน้าอ้างอิง *"
+                name="sourcePages.phaseCount"
+                onPreviewPage={showReferencePage}
+              />
             </div>
             <div className="spec-form__row">
               <label>
@@ -273,16 +332,13 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                   <option value="hv">HV · High Voltage</option>
                 </select>
               </label>
-              <label>
-                <span>หน้า {inverterType === "hybrid" ? "*" : ""}</span>
-                <input
-                  defaultValue={values["sourcePages.batteryVoltageClass"]}
-                  disabled={inverterType !== "hybrid"}
-                  maxLength={40}
-                  name="sourcePages.batteryVoltageClass"
-                  type="text"
-                />
-              </label>
+              <PageReferenceInput
+                defaultValue={values["sourcePages.batteryVoltageClass"]}
+                disabled={inverterType !== "hybrid"}
+                label={`หน้าอ้างอิง ${inverterType === "hybrid" ? "*" : ""}`}
+                name="sourcePages.batteryVoltageClass"
+                onPreviewPage={showReferencePage}
+              />
             </div>
             {inverterCriticalFields.map((field) => (
               <ValueWithPage
@@ -290,6 +346,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 key={field.name}
                 label={`${field.label} *`}
                 name={field.name}
+                onPreviewPage={showReferencePage}
                 values={values}
               />
             ))}
@@ -306,6 +363,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 key={field.name}
                 label={field.label}
                 name={field.name}
+                onPreviewPage={showReferencePage}
                 values={values}
               />
             ))}
@@ -314,42 +372,30 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
           <fieldset className="spec-form__section spec-form__section--wide">
             <legend>MPPT (1–{MAX_TRACKERS} ตัว)</legend>
             <div className="spec-form__pages">
-              <label>
-                <span>หน้า MPPT operating current *</span>
-                <input
-                  defaultValue={values["sourcePages.mpptOperatingCurrent"] ?? values["sourcePages.mpptCurrent"]}
-                  maxLength={40}
-                  name="sourcePages.mpptOperatingCurrent"
-                  type="text"
-                />
-              </label>
-              <label>
-                <span>หน้า MPPT short-circuit current *</span>
-                <input
-                  defaultValue={values["sourcePages.mpptShortCircuitCurrent"] ?? values["sourcePages.mpptCurrent"]}
-                  maxLength={40}
-                  name="sourcePages.mpptShortCircuitCurrent"
-                  type="text"
-                />
-              </label>
-              <label>
-                <span>หน้า MPPT voltage range *</span>
-                <input
-                  defaultValue={values["sourcePages.mpptRange"]}
-                  maxLength={40}
-                  name="sourcePages.mpptRange"
-                  type="text"
-                />
-              </label>
-              <label>
-                <span>หน้า MPPT / String input *</span>
-                <input
-                  defaultValue={values["sourcePages.mpptTopology"] ?? values["sourcePages.mpptCurrent"]}
-                  maxLength={40}
-                  name="sourcePages.mpptTopology"
-                  type="text"
-                />
-              </label>
+              <PageReferenceInput
+                defaultValue={values["sourcePages.mpptOperatingCurrent"] ?? values["sourcePages.mpptCurrent"]}
+                label="หน้า MPPT operating current *"
+                name="sourcePages.mpptOperatingCurrent"
+                onPreviewPage={showReferencePage}
+              />
+              <PageReferenceInput
+                defaultValue={values["sourcePages.mpptShortCircuitCurrent"] ?? values["sourcePages.mpptCurrent"]}
+                label="หน้า MPPT short-circuit current *"
+                name="sourcePages.mpptShortCircuitCurrent"
+                onPreviewPage={showReferencePage}
+              />
+              <PageReferenceInput
+                defaultValue={values["sourcePages.mpptRange"]}
+                label="หน้า MPPT voltage range *"
+                name="sourcePages.mpptRange"
+                onPreviewPage={showReferencePage}
+              />
+              <PageReferenceInput
+                defaultValue={values["sourcePages.mpptTopology"] ?? values["sourcePages.mpptCurrent"]}
+                label="หน้า MPPT / String input *"
+                name="sourcePages.mpptTopology"
+                onPreviewPage={showReferencePage}
+              />
             </div>
 
             {trackers.map((tracker, index) => (
@@ -395,6 +441,55 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
           <input defaultValue={values.sourceUrl} maxLength={500} name="sourceUrl" type="url" />
         </label>
       </fieldset>
+
+        </div>
+
+        <aside className="spec-preview" aria-label="ตัวอย่าง PDF Datasheet">
+          <details open>
+            <summary>
+              <span><FileText size={17} aria-hidden="true" /> PDF Datasheet</span>
+              <span>หน้า {previewPage}</span>
+            </summary>
+            {previewUrl ? (
+              <div className="spec-preview__body">
+                <div className="spec-preview__toolbar">
+                  <label>
+                    <span>ไปที่หน้า</span>
+                    <input
+                      inputMode="numeric"
+                      min="1"
+                      onChange={(event) => {
+                        if (/^\d+$/.test(event.target.value)) setPreviewPage(event.target.value);
+                      }}
+                      type="number"
+                      value={previewPage}
+                    />
+                  </label>
+                  <a href={`${previewUrl}#page=${previewPage}`} rel="noreferrer" target="_blank">
+                    เปิดแท็บใหม่ <ExternalLink size={14} aria-hidden="true" />
+                  </a>
+                </div>
+                <iframe
+                  key={previewPage}
+                  src={`${previewUrl}#page=${previewPage}&zoom=page-width`}
+                  title={`PDF Datasheet ${target.exactModel} หน้า ${previewPage}`}
+                />
+              </div>
+            ) : (
+              <div className="spec-preview__empty" role="status">
+                <FileText size={28} aria-hidden="true" />
+                <strong>ยังแสดง PDF ไม่ได้</strong>
+                <p>PDF preview จะพร้อมหลังไฟล์ผ่าน Malware scan</p>
+                {values.sourceUrl ? (
+                  <a href={values.sourceUrl} rel="noreferrer" target="_blank">
+                    เปิด Datasheet ทางการ <ExternalLink size={14} aria-hidden="true" />
+                  </a>
+                ) : null}
+              </div>
+            )}
+          </details>
+        </aside>
+      </div>
 
       <div className="admin-sku-form__actions">
         <p data-status={state.status} role={state.status === "error" ? "alert" : "status"}>

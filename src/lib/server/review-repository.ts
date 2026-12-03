@@ -552,6 +552,7 @@ const specValueKeys = [
 export interface RevisionSpecTarget {
   category: "inverter" | "pv_module";
   exactModel: string;
+  hasPdfPreview: boolean;
   manufacturer: string;
   revisionId: string;
   revisionLabel: string;
@@ -569,6 +570,7 @@ export async function getRevisionSpecTarget(revisionId: string): Promise<Revisio
       category: "inverter" | "pv_module";
       exactModel: string;
       extractionModel: unknown | null;
+      hasPdfPreview: boolean;
       manufacturer: string;
       revisionLabel: string;
       sourcePages: Record<string, string>;
@@ -605,6 +607,14 @@ export async function getRevisionSpecTarget(revisionId: string): Promise<Revisio
       datasheet_revision.state::text AS state,
       datasheet_revision.source_url AS "sourceUrl",
       datasheet_revision.spec_source_pages AS "sourcePages",
+      EXISTS (
+        SELECT 1
+        FROM datasheet_asset AS preview_link
+        JOIN asset AS preview_asset ON preview_asset.id = preview_link.asset_id
+        WHERE preview_link.datasheet_revision_id = datasheet_revision.id
+          AND preview_link.role = 'original'
+          AND preview_asset.state = 'available'
+      ) AS "hasPdfPreview",
       extraction_candidate.model_json AS "extractionModel",
       (pv_module_spec.beta_voc_per_c * 100)::text AS "betaVocPercentPerC",
       (pv_module_spec.beta_vmp_per_c * 100)::text AS "betaVmpPercentPerC",
@@ -655,7 +665,7 @@ export async function getRevisionSpecTarget(revisionId: string): Promise<Revisio
   `;
   let trackerRows: Array<Record<string, string>> = [...storedTrackerRows];
 
-  const { category, exactModel, manufacturer, revisionLabel, sourcePages, sourceUrl, state } = row;
+  const { category, exactModel, hasPdfPreview, manufacturer, revisionLabel, sourcePages, sourceUrl, state } = row;
   const values: Record<string, string> = {};
   for (const key of specValueKeys) {
     const value = row[key];
@@ -678,6 +688,7 @@ export async function getRevisionSpecTarget(revisionId: string): Promise<Revisio
   return {
     category,
     exactModel,
+    hasPdfPreview,
     manufacturer,
     revisionId,
     revisionLabel,
@@ -685,6 +696,33 @@ export async function getRevisionSpecTarget(revisionId: string): Promise<Revisio
     trackers: trackerRows,
     values,
   };
+}
+
+export async function findAdminPreviewableDatasheet(revisionId: string) {
+  const sql = getDb();
+  const [asset] = await sql<Array<{ filename: string; objectKey: string }>>`
+    SELECT
+      asset.original_filename AS filename,
+      asset.object_key AS "objectKey"
+    FROM datasheet_revision
+    JOIN datasheet_asset
+      ON datasheet_asset.datasheet_revision_id = datasheet_revision.id
+      AND datasheet_asset.role = 'original'
+    JOIN asset ON asset.id = datasheet_asset.asset_id
+    WHERE datasheet_revision.id = ${revisionId}::uuid
+      AND asset.state = 'available'
+    LIMIT 1
+  `;
+
+  if (!asset) {
+    throw new HttpError(
+      404,
+      "DATASHEET_PREVIEW_NOT_AVAILABLE",
+      "PDF จะเปิดดูได้หลัง Malware scan ผ่านแล้ว",
+    );
+  }
+
+  return asset;
 }
 
 export type EnterSpecInput =
