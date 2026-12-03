@@ -7,6 +7,7 @@ import { requireAdminPrincipal } from "@/lib/server/admin-auth";
 import {
   assessImportModels,
   inverterSupplementSchema,
+  lookupExistingRevisions,
 } from "@/lib/server/agent-import-repository";
 import { previewExtractedImport } from "@/lib/server/extracted-import-repository";
 import { errorResponse, HttpError } from "@/lib/server/http-error";
@@ -18,6 +19,7 @@ const assessRequestSchema = z.object({
   extraction: extractedImportPreflightSchema.shape.extraction,
   market: extractedImportPreflightSchema.shape.market,
   revisionLabel: extractedImportPreflightSchema.shape.revisionLabel,
+  sha256Hex: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   supplements: z.record(z.string(), inverterSupplementSchema).default({}),
 });
 
@@ -43,14 +45,20 @@ export async function POST(request: Request) {
       throw new HttpError(400, "INVALID_AGENT_ASSESS", parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง");
     }
 
-    const { extraction, market, revisionLabel, supplements } = parsed.data;
+    const { extraction, market, revisionLabel, sha256Hex, supplements } = parsed.data;
     const preflight = await previewExtractedImport({ extraction, market, revisionLabel });
     const assessments = assessImportModels({
       category: extraction.template_id === "pv-module" ? "pv_module" : "inverter",
       models: extraction.models,
       supplements,
     });
-    return Response.json({ assessments, preflight });
+    const existingRevisions = await lookupExistingRevisions({
+      exactModels: extraction.models.map((model) => model.exact_model),
+      manufacturerName: extraction.manufacturer.value,
+      market,
+      sha256Hex,
+    });
+    return Response.json({ assessments, existingRevisions, preflight });
   } catch (error) {
     return errorResponse(error);
   }

@@ -161,3 +161,53 @@ export function assessImportModels(input: {
     }),
   );
 }
+
+export interface ExistingRevisionInfo {
+  exactModel: string;
+  revisionLabel: string;
+  // True when the stored PDF has the same SHA-256 as the file being imported.
+  samePdf: boolean;
+  state: string;
+}
+
+// Revisions already stored for the models in an import, so the admin can see whether the same
+// datasheet was imported before even when the revision label differs.
+export async function lookupExistingRevisions(input: {
+  exactModels: string[];
+  manufacturerName: string;
+  market: string;
+  sha256Hex?: string;
+}): Promise<ExistingRevisionInfo[]> {
+  if (input.exactModels.length === 0) return [];
+  const sql = getDb();
+  const models = input.exactModels.map((model) => model.toLocaleLowerCase("en-US"));
+  const rows = await sql<
+    Array<{ exactModel: string; revisionLabel: string; samePdf: boolean; state: string }>
+  >`
+    SELECT
+      product_model.exact_model AS "exactModel",
+      datasheet_revision.revision_label AS "revisionLabel",
+      datasheet_revision.state::text AS state,
+      (
+        ${input.sha256Hex ?? null}::text IS NOT NULL
+        AND (
+          datasheet_revision.sha256 = ${input.sha256Hex ?? null}
+          OR EXISTS (
+            SELECT 1
+            FROM datasheet_asset
+            JOIN asset ON asset.id = datasheet_asset.asset_id
+            WHERE datasheet_asset.datasheet_revision_id = datasheet_revision.id
+              AND asset.sha256 = ${input.sha256Hex ?? null}
+          )
+        )
+      ) AS "samePdf"
+    FROM product_model
+    JOIN manufacturer ON manufacturer.id = product_model.manufacturer_id
+    JOIN datasheet_revision ON datasheet_revision.product_model_id = product_model.id
+    WHERE lower(manufacturer.name) = lower(${input.manufacturerName})
+      AND product_model.market = ${input.market.toUpperCase()}
+      AND lower(product_model.exact_model) IN ${sql(models)}
+    ORDER BY product_model.exact_model, datasheet_revision.created_at
+  `;
+  return [...rows];
+}

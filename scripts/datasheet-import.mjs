@@ -126,7 +126,9 @@ async function loadSets() {
     if (files.includes(supplementName)) {
       supplements = JSON.parse(await readFile(path.join(directory, supplementName), "utf8"));
     }
-    sets.push({ extraction, file, supplements });
+    const pdfBytes = await readFile(path.join(directory, file));
+    const sha256Hex = createHash("sha256").update(pdfBytes).digest("hex");
+    sets.push({ extraction, file, sha256Hex, supplements });
   }
   return { problems, sets };
 }
@@ -149,6 +151,7 @@ async function main() {
         extraction: set.extraction,
         market,
         revisionLabel,
+        sha256Hex: set.sha256Hex,
         supplements: set.supplements,
       });
       plans.push({ ...set, ...result });
@@ -157,14 +160,30 @@ async function main() {
     }
   }
 
+  for (const plan of plans) {
+    const maker = plan.preflight.manufacturer;
+    console.log(`manufacturer: "${maker.inputName}" -> ${maker.status}${maker.matchedName ? ` (matched "${maker.matchedName}")` : ""} [${plan.file}]`);
+  }
   let confident = 0;
   let needsReview = 0;
   console.log(row(["file", "model", "preflight", "hesitation", "decision", "reasons"]));
   for (const plan of plans) {
     for (const assessment of plan.assessments) {
       const preflight = plan.preflight.models.find((model) => model.exactModel === assessment.exactModel);
+      const existing = (plan.existingRevisions ?? []).filter((item) => item.exactModel === assessment.exactModel);
+      const alreadyImported = existing.some((item) => item.samePdf);
       const blocked = !preflight || preflight.status === "REVISION_EXISTS" || preflight.status === "CATEGORY_CONFLICT";
-      const decision = blocked ? "BLOCKED" : assessment.confident ? "FORCE-VERIFY" : "DRAFT-ONLY";
+      const decision = alreadyImported ? "ALREADY-IMPORTED" : blocked ? "BLOCKED" : assessment.confident ? "FORCE-VERIFY" : "DRAFT-ONLY";
+      if (existing.length > 0) {
+        console.log(
+          `  existing ${assessment.exactModel}: ${existing.map((item) => `${item.revisionLabel} [${item.state}]${item.samePdf ? " SAME-PDF" : ""}`).join(", ")}`,
+        );
+      }
+      plan.skip ??= new Set();
+      if (alreadyImported) plan.skip.add(assessment.exactModel);
+      if (preflight && preflight.status !== "NEW_MODEL") {
+        console.log(`  note ${assessment.exactModel}: ${preflight.status} - ${preflight.message}`);
+      }
       if (decision === "FORCE-VERIFY") confident += 1;
       else needsReview += 1;
       console.log(
@@ -181,6 +200,10 @@ async function main() {
   // commit
   const published = [];
   for (const plan of plans) {
+    if (plan.skip && plan.skip.size > 0) {
+      console.warn(`SKIP ${plan.file}: PDF เดียวกันนำเข้าไปแล้ว (${plan.skip.size} model) ไม่นำเข้าซ้ำ`);
+      continue;
+    }
     if (!plan.preflight.canImport) {
       console.warn(`SKIP ${plan.file}: preflight ไม่ผ่าน (${plan.preflight.summary.blocked} blocked)`);
       continue;
