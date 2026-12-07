@@ -219,7 +219,7 @@ describe("evaluateSizing", () => {
     expect(result.walkthrough.designBasis).toBe("USER_REAR_SIDE");
     expect(result.walkthrough.designElectricals?.source).toBe("USER_OVERRIDE");
     expect(result.walkthrough.currents.impA).toBe(18.1);
-    expect(result.walkthrough.currents.designIscA).toBe(23.7);
+    expect(result.walkthrough.currents.designCircuitCurrentA).toBe(23.7);
     expect(pvModule.bifacialDesignCase).toBeNull();
   });
 
@@ -308,8 +308,9 @@ describe("evaluateSizing", () => {
       vmpColdV: 49.51,
     });
     expect(result.walkthrough.currents).toEqual({
-      designIscA: 23.7,
+      designCircuitCurrentA: 23.7,
       impA: 18.1,
+      iscA: 18.96,
       safetyFactor: 1.25,
     });
     expect(best.totalModules).toBe(18);
@@ -390,7 +391,7 @@ describe("evaluateSizing walkthrough", () => {
     expect(walkthrough.trackers[0].stringRows).toHaveLength(demoInverters[0].trackers[0].inputCount);
   });
 
-  it("uses one approved bifacial design-current basis for Imp and Isc checks", () => {
+  it("separates inverter Isc compatibility from the circuit-design safety factor", () => {
     const pvModule = {
       ...demoPvModules[0],
       bifacialDesignCase: {
@@ -412,6 +413,69 @@ describe("evaluateSizing walkthrough", () => {
     }, context);
 
     expect(walkthrough.trackers[0].stringRows[0].operatingA).toBe(18.1);
-    expect(walkthrough.trackers[0].stringRows[0].shortCircuitA).toBe(23.7);
+    expect(walkthrough.trackers[0].stringRows[0].shortCircuitA).toBe(18.96);
+    expect(walkthrough.trackers[0].stringRows[0].designCircuitCurrentA).toBe(23.7);
+  });
+
+  it("accepts one front-side AIKO 645 W string on each Huawei 10K-LC0 MPPT", () => {
+    const verifiedDatasheet = {
+      ...demoPvModules[0].datasheet,
+      verificationStatus: "verified" as const,
+      verifiedAt: "2026-12-07T00:00:00.000Z",
+    };
+    const pvModule = {
+      ...demoPvModules[0],
+      manufacturer: "AIKO",
+      model: "AIKO-A645-GRH66Dw",
+      pmaxWp: 645,
+      vocV: 49.6,
+      vmpV: 40.59,
+      iscA: 16.55,
+      impA: 15.89,
+      betaVocPerC: -0.0022,
+      betaVmpPerC: -0.0031,
+      isBifacial: true,
+      bifacialDesignCase: null,
+      datasheet: verifiedDatasheet,
+    };
+    const inverter = {
+      ...demoInverters[0],
+      manufacturer: "Huawei",
+      model: "SUN2000-10K-LC0",
+      ratedAcKw: 10,
+      maxDcVoltageV: 600,
+      maxDcPowerWp: null,
+      maxRecommendedPvWp: 15_000,
+      startupVoltageV: 50,
+      trackers: [1, 2, 3].map((trackerIndex) => ({
+        trackerIndex,
+        mpptMinV: 40,
+        mpptMaxV: 560,
+        maxOperatingCurrentA: 16,
+        maxShortCircuitCurrentA: 20,
+        inputCount: 1,
+      })),
+      datasheet: { ...verifiedDatasheet, revisionId: demoInverters[0].datasheet.revisionId },
+    };
+
+    const { walkthrough } = evaluateSizing({ pvModule, inverter, assumptions }, context);
+
+    expect(walkthrough.designBasis).toBe("FRONT_SIDE_SYSTEM_OVERRIDE");
+    expect(walkthrough.currents).toEqual({
+      designCircuitCurrentA: 20.69,
+      impA: 15.89,
+      iscA: 16.55,
+      safetyFactor: 1.25,
+    });
+    expect(walkthrough.trackers.map((tracker) => tracker.stringRows[0])).toEqual(
+      [1, 2, 3].map(() => expect.objectContaining({
+        designCircuitCurrentA: 20.69,
+        operatingA: 15.89,
+        operatingPass: true,
+        pass: true,
+        shortCircuitA: 16.55,
+        shortCircuitPass: true,
+      })),
+    );
   });
 });

@@ -59,7 +59,7 @@ export function buildWalkthrough(
   const voltageCeilingV = Math.min(inverter.maxDcVoltageV, pvModule.maxSystemVoltageV);
   const calculationIscA = design?.iscA ?? pvModule.iscA;
   const calculationImpA = design?.impA ?? pvModule.impA;
-  const designIscA = calculationIscA * assumptions.currentSafetyFactor;
+  const designCircuitCurrentA = calculationIscA * assumptions.currentSafetyFactor;
 
   return {
     pvModule: {
@@ -139,8 +139,9 @@ export function buildWalkthrough(
       vmpColdV: temperature.vmpColdV === null ? null : round(temperature.vmpColdV),
     },
     currents: {
-      designIscA: round(designIscA),
+      designCircuitCurrentA: round(designCircuitCurrentA),
       impA: calculationImpA,
+      iscA: calculationIscA,
       safetyFactor: assumptions.currentSafetyFactor,
     },
     trackers: trackers.map((tracker) => ({
@@ -185,11 +186,13 @@ export function buildWalkthrough(
       stringRows: Array.from({ length: tracker.inputCount }, (_, index) => {
         const strings = index + 1;
         const operatingA = strings * calculationImpA;
-        const shortCircuitA = strings * designIscA;
+        const shortCircuitA = strings * calculationIscA;
+        const stringDesignCircuitCurrentA = strings * designCircuitCurrentA;
         const operatingPass = operatingA <= tracker.maxOperatingCurrentA;
         const shortCircuitPass = shortCircuitA <= tracker.maxShortCircuitCurrentA;
         const topologyPass = strings <= tracker.inputCount;
         return {
+          designCircuitCurrentA: round(stringDesignCircuitCurrentA),
           operatingA: round(operatingA),
           operatingPass,
           pass: operatingPass && shortCircuitPass && topologyPass,

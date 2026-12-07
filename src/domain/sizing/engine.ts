@@ -15,7 +15,7 @@ import {
   MIN_RECOMMENDED_DC_AC_RATIO,
 } from "./constants";
 
-export const ENGINE_VERSION = "0.6.0";
+export const ENGINE_VERSION = "0.7.0";
 const STC_REFERENCE_TEMPERATURE_C = 25;
 const MAX_CANDIDATES_TO_RETURN = 5;
 
@@ -375,8 +375,7 @@ function currentAndTopologyFindings(
 ): RuleFinding[] {
   const design = getDesignElectricals(input.pvModule);
   const operatingCurrent = parallelStrings * design.impA;
-  const designShortCircuitCurrent =
-    parallelStrings * design.iscA * input.assumptions.currentSafetyFactor;
+  const shortCircuitCurrent = parallelStrings * design.iscA;
 
   return [
     {
@@ -391,12 +390,12 @@ function currentAndTopologyFindings(
     {
       ruleId: "R06_SHORT_CIRCUIT_CURRENT",
       group: "CURRENT",
-      label: `กระแสลัดวงจรออกแบบ · MPPT ${tracker.trackerIndex}`,
+      label: `กระแสลัดวงจรรวม · MPPT ${tracker.trackerIndex}`,
       status:
-        designShortCircuitCurrent <= tracker.maxShortCircuitCurrentA ? "PASS" : "FAIL",
-      measured: `${round(designShortCircuitCurrent)} A`,
+        shortCircuitCurrent <= tracker.maxShortCircuitCurrentA ? "PASS" : "FAIL",
+      measured: `${round(shortCircuitCurrent)} A`,
       limit: `≤ ${tracker.maxShortCircuitCurrentA} A`,
-      rationale: `Isc × ${input.assumptions.currentSafetyFactor}; ต้องยืนยัน factor กับมาตรฐานและสภาพไซต์จริง`,
+      rationale: `รวม Isc ของทุก String ที่ต่อขนานบน MPPT เดียวกัน; ตัวคูณ ${input.assumptions.currentSafetyFactor} ใช้สำหรับออกแบบสาย/OCPD แยกจากพิกัด MPPT`,
     },
     {
       ruleId: "R08_TOPOLOGY",

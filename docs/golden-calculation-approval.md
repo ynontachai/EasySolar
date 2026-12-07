@@ -87,8 +87,9 @@ String checks:
 Current checks per MPPT:
 
 - Operating current = `1 × 18.10` = **18.10 A ≤ 26 A**
-- Design short-circuit current = `1 × 18.96 × 1.25` = **23.70 A ≤ 44 A**
-- Two parallel strings fail: `36.20 A > 26 A` and `47.40 A > 44 A`
+- Inverter short-circuit compatibility = `1 × 18.96` = **18.96 A ≤ 44 A**
+- Circuit design current for cable/OCPD sizing = `1 × 18.96 × 1.25` = **23.70 A** (not compared with the inverter MPPT short-circuit rating)
+- Two parallel strings fail the operating-current limit: `36.20 A > 26 A`; raw Isc remains `37.92 A ≤ 44 A`, while circuit design current is `47.40 A`
 
 Power checks for 17 modules:
 

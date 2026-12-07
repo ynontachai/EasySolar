@@ -282,7 +282,7 @@ export function CustomConnectionDesigner({ result }: { result: SizingResult }) {
                     value={`${tracker.operatingA} A`}
                   />
                   <MetricRow
-                    label="Isc ออกแบบรวม"
+                    label="Isc รวมสำหรับตรวจ MPPT"
                     limit={`≤ ${tracker.maxShortCircuitCurrentA} A`}
                     status={tracker.shortCircuitStatus}
                     value={`${tracker.shortCircuitA} A`}

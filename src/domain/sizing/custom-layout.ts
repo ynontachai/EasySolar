@@ -151,7 +151,7 @@ export function evaluateCustomLayout(
       .filter(({ seriesModules }) => Number.isInteger(seriesModules) && seriesModules > 0);
     const activeStrings = activeEntries.length;
     const operatingA = round(activeStrings * walkthrough.currents.impA);
-    const shortCircuitA = round(activeStrings * walkthrough.currents.designIscA);
+    const shortCircuitA = round(activeStrings * walkthrough.currents.iscA);
     const topologyStatus = statusFor(
       activeStrings >= 1 &&
       requestedActiveStrings === activeStrings &&

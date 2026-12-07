@@ -125,8 +125,9 @@ export interface SizingWalkthrough {
     vmpColdV: number | null;
   };
   currents: {
-    designIscA: number;
+    designCircuitCurrentA: number;
     impA: number;
+    iscA: number;
     safetyFactor: number;
   };
   trackers: Array<{
@@ -145,6 +146,7 @@ export interface SizingWalkthrough {
       voltageCeilingV: number;
     };
     stringRows: Array<{
+      designCircuitCurrentA: number;
       operatingA: number;
       operatingPass: boolean;
       pass: boolean;

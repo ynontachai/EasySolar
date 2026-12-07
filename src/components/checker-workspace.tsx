@@ -715,7 +715,8 @@ export function CheckerWorkspace({
                         <span>
                           <strong>{row.strings} สตริง:</strong>{" "}
                           Imp รวม {row.operatingA} A {row.operatingPass ? "≤" : ">"} {tracker.maxOperatingCurrentA} A ·{" "}
-                          Isc ออกแบบ {row.shortCircuitA} A {row.shortCircuitPass ? "≤" : ">"} {tracker.maxShortCircuitCurrentA} A
+                          Isc รวม {row.shortCircuitA} A {row.shortCircuitPass ? "≤" : ">"} {tracker.maxShortCircuitCurrentA} A ·{" "}
+                          กระแสออกแบบวงจร {row.designCircuitCurrentA} A (Isc × {wt.currents.safetyFactor}; ไม่ใช้ตัดสินพิกัด MPPT)
                         </span>
                       </li>
                     ))}
@@ -804,7 +805,7 @@ export function CheckerWorkspace({
               </div>
             </div>
             <div className="field-group">
-              <label htmlFor="current-factor">ตัวคูณ Isc</label>
+              <label htmlFor="current-factor">ตัวคูณ Isc สำหรับออกแบบสาย/OCPD</label>
               <div className="unit-input">
                 <input id="current-factor" max={2} min={1.25} onChange={(event) => setCurrentSafetyFactor(event.target.valueAsNumber)} required step="0.01" type="number" value={currentSafetyFactor} />
                 <span>×</span>
