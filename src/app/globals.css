@@ -8602,6 +8602,70 @@ a {
   gap: 18px;
 }
 
+.spec-form__review-summary {
+  align-items: flex-start;
+  background: #ecfdf3;
+  border: 1px solid #abefc6;
+  color: #067647;
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 12px 14px;
+}
+
+.spec-form__review-summary[data-status="needs-review"] {
+  background: #fff1f0;
+  border-color: #fda29b;
+  color: #b42318;
+}
+
+.spec-form__review-summary div {
+  display: grid;
+  gap: 3px;
+}
+
+.spec-form__review-summary strong {
+  font-size: 13px;
+}
+
+.spec-form__review-summary span {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.spec-form__review-message {
+  color: #b42318;
+  display: none;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.spec-form label:has(> input:required:invalid) > span:first-child,
+.spec-form label:has(> select:required:invalid) > span:first-child,
+.spec-form__page-reference:has(input:required:invalid) > label span {
+  color: #b42318;
+  font-weight: 700;
+}
+
+.spec-form input:required:invalid,
+.spec-form select:required:invalid {
+  border-color: #d92d20;
+  box-shadow: 0 0 0 1px #d92d20;
+}
+
+.spec-form input:required:invalid:focus,
+.spec-form select:required:invalid:focus {
+  box-shadow: 0 0 0 3px rgb(217 45 32 / 18%);
+  outline: 2px solid transparent;
+}
+
+.spec-form label:has(> input:required:invalid) > .spec-form__review-message,
+.spec-form label:has(> select:required:invalid) > .spec-form__review-message,
+.spec-form__page-reference:has(input:required:invalid) > .spec-form__review-message {
+  display: block;
+}
+
 .spec-form__section {
   border: 1px solid var(--line);
   display: grid;

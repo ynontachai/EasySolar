@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useRef, useState } from "react";
-import { CheckCircle2, ExternalLink, Eye, FileText, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, ExternalLink, Eye, FileText, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import {
   enterSpecAction,
   type ReviewActionState,
@@ -56,15 +56,18 @@ function ValueInput({
   defaultValue,
   label,
   name,
+  required = false,
 }: {
   defaultValue?: string;
   label: string;
   name: string;
+  required?: boolean;
 }) {
   return (
     <label>
       <span>{label}</span>
-      <input defaultValue={defaultValue} inputMode="decimal" name={name} type="text" />
+      <input defaultValue={defaultValue} inputMode="decimal" name={name} required={required} type="text" />
+      {required ? <small className="spec-form__review-message">ต้องตรวจหรือกรอกค่านี้</small> : null}
     </label>
   );
 }
@@ -75,22 +78,25 @@ function ValueWithPage({
   label,
   name,
   onPreviewPage,
+  required = false,
   values,
 }: {
   defaultValue?: string;
   label: string;
   name: string;
   onPreviewPage: (reference: string) => void;
+  required?: boolean;
   values: Record<string, string>;
 }) {
   const pageValue = values[`sourcePages.${name}`];
   return (
     <div className="spec-form__row">
-      <ValueInput defaultValue={defaultValue} label={label} name={name} />
+      <ValueInput defaultValue={defaultValue} label={label} name={name} required={required} />
       <PageReferenceInput
         defaultValue={pageValue}
         name={`sourcePages.${name}`}
         onPreviewPage={onPreviewPage}
+        required={required}
       />
     </div>
   );
@@ -102,12 +108,14 @@ function PageReferenceInput({
   label = "หน้าอ้างอิง",
   name,
   onPreviewPage,
+  required = false,
 }: {
   defaultValue?: string;
   disabled?: boolean;
   label?: string;
   name: string;
   onPreviewPage: (reference: string) => void;
+  required?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
@@ -125,6 +133,7 @@ function PageReferenceInput({
           onFocus={(event) => onPreviewPage(event.currentTarget.value)}
           onChange={(event) => onPreviewPage(event.currentTarget.value)}
           ref={inputRef}
+          required={required}
           type="text"
         />
         <button
@@ -137,12 +146,15 @@ function PageReferenceInput({
           <Eye size={16} aria-hidden="true" />
         </button>
       </span>
+      {required ? <small className="spec-form__review-message">ต้องตรวจหรือกรอกหน้าอ้างอิง</small> : null}
     </div>
   );
 }
 
 export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
   const [state, action, isPending] = useActionState(enterSpecAction, initialState);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [requiredReviewCount, setRequiredReviewCount] = useState(0);
   const isPv = target.category === "pv_module";
   const { values } = target;
   const [betaVmpSource, setBetaVmpSource] = useState(
@@ -171,6 +183,26 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
   const [trackers, setTrackers] = useState<Tracker[]>(initialTrackers);
   const nextTrackerId = useRef(initialTrackers.length);
 
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    const refresh = () => setRequiredReviewCount(form.querySelectorAll(":required:invalid").length);
+    refresh();
+    form.addEventListener("input", refresh);
+    form.addEventListener("change", refresh);
+    return () => {
+      form.removeEventListener("input", refresh);
+      form.removeEventListener("change", refresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      setRequiredReviewCount(formRef.current?.querySelectorAll(":required:invalid").length ?? 0);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [batteryVoltageClass, betaVmpSource, inverterType, trackers]);
+
   function addTracker() {
     const id = nextTrackerId.current++;
     setTrackers((current) => [...current, { id, values: {} }]);
@@ -181,7 +213,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
   }
 
   return (
-    <form action={action} className="admin-sku-form spec-form">
+    <form action={action} className="admin-sku-form spec-form" ref={formRef}>
       <input name="revisionId" type="hidden" value={target.revisionId} />
       <input name="category" type="hidden" value={target.category} />
 
@@ -192,6 +224,27 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
           <p>
             กรอกค่าตาม Datasheet และระบุหน้าอ้างอิง กดไอคอนรูปตาเพื่อเปิด PDF ไปยังหน้าที่ต้องการตรวจ
           </p>
+        </div>
+      </div>
+
+      <div
+        className="spec-form__review-summary"
+        data-status={requiredReviewCount > 0 ? "needs-review" : "ready"}
+        role="status"
+        aria-live="polite"
+      >
+        {requiredReviewCount > 0 ? <AlertTriangle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
+        <div>
+          <strong>
+            {requiredReviewCount > 0
+              ? `พบ ${requiredReviewCount} จุดที่ต้องตรวจหรือกรอก`
+              : "ข้อมูลบังคับครบแล้ว"}
+          </strong>
+          <span>
+            {requiredReviewCount > 0
+              ? "ช่องที่ต้องดำเนินการจะแสดงด้วยตัวอักษรและกรอบสีแดง"
+              : "ตรวจเทียบค่ากับ Datasheet ก่อนบันทึกสเปก"}
+          </span>
         </div>
       </div>
 
@@ -209,6 +262,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 label={`${field.label} *`}
                 name={field.name}
                 onPreviewPage={showReferencePage}
+                required
                 values={values}
               />
             ))}
@@ -247,6 +301,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 label="βVmp (%/°C) *"
                 name="betaVmpPercentPerC"
                 onPreviewPage={showReferencePage}
+                required
                 values={values}
               />
             ) : null}
@@ -293,6 +348,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                   setInverterType(nextType);
                   if (nextType !== "hybrid") setBatteryVoltageClass("none");
                 }}
+                required
                 value={inverterType}
               >
                 <option value="">เลือกประเภท</option>
@@ -300,21 +356,24 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 <option value="hybrid">Hybrid</option>
                 <option value="micro">Micro</option>
               </select>
+              <small className="spec-form__review-message">ต้องตรวจหรือเลือกประเภท Inverter</small>
             </label>
             <div className="spec-form__row">
               <label>
                 <span>จำนวน Phase *</span>
-                <select defaultValue={values.phaseCount ?? ""} name="phaseCount">
+                <select defaultValue={values.phaseCount ?? ""} name="phaseCount" required>
                   <option value="">เลือกจำนวน Phase</option>
                   <option value="1">1 Phase</option>
                   <option value="3">3 Phase</option>
                 </select>
+                <small className="spec-form__review-message">ต้องตรวจหรือเลือกจำนวน Phase</small>
               </label>
               <PageReferenceInput
                 defaultValue={values["sourcePages.phaseCount"]}
                 label="หน้าอ้างอิง *"
                 name="sourcePages.phaseCount"
                 onPreviewPage={showReferencePage}
+                required
               />
             </div>
             <div className="spec-form__row">
@@ -323,6 +382,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 <select
                   name="batteryVoltageClass"
                   onChange={(event) => setBatteryVoltageClass(event.target.value)}
+                  required={inverterType === "hybrid"}
                   value={batteryVoltageClass}
                 >
                   <option value="none">
@@ -331,6 +391,9 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                   <option value="lv">LV · Low Voltage</option>
                   <option value="hv">HV · High Voltage</option>
                 </select>
+                {inverterType === "hybrid" ? (
+                  <small className="spec-form__review-message">Hybrid ต้องระบุระดับแรงดันแบตเตอรี่</small>
+                ) : null}
               </label>
               <PageReferenceInput
                 defaultValue={values["sourcePages.batteryVoltageClass"]}
@@ -338,6 +401,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 label={`หน้าอ้างอิง ${inverterType === "hybrid" ? "*" : ""}`}
                 name="sourcePages.batteryVoltageClass"
                 onPreviewPage={showReferencePage}
+                required={inverterType === "hybrid"}
               />
             </div>
             {inverterCriticalFields.map((field) => (
@@ -347,6 +411,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 label={`${field.label} *`}
                 name={field.name}
                 onPreviewPage={showReferencePage}
+                required
                 values={values}
               />
             ))}
@@ -377,24 +442,28 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                 label="หน้า MPPT operating current *"
                 name="sourcePages.mpptOperatingCurrent"
                 onPreviewPage={showReferencePage}
+                required
               />
               <PageReferenceInput
                 defaultValue={values["sourcePages.mpptShortCircuitCurrent"] ?? values["sourcePages.mpptCurrent"]}
                 label="หน้า MPPT short-circuit current *"
                 name="sourcePages.mpptShortCircuitCurrent"
                 onPreviewPage={showReferencePage}
+                required
               />
               <PageReferenceInput
                 defaultValue={values["sourcePages.mpptRange"]}
                 label="หน้า MPPT voltage range *"
                 name="sourcePages.mpptRange"
                 onPreviewPage={showReferencePage}
+                required
               />
               <PageReferenceInput
                 defaultValue={values["sourcePages.mpptTopology"] ?? values["sourcePages.mpptCurrent"]}
                 label="หน้า MPPT / String input *"
                 name="sourcePages.mpptTopology"
                 onPreviewPage={showReferencePage}
+                required
               />
             </div>
 
@@ -419,6 +488,7 @@ export function RevisionSpecForm({ target }: { target: RevisionSpecTarget }) {
                       key={field.name}
                       label={`${field.label} *`}
                       name={field.name}
+                      required
                     />
                   ))}
                 </div>
