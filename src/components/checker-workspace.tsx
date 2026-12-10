@@ -715,8 +715,7 @@ export function CheckerWorkspace({
                         <span>
                           <strong>{row.strings} สตริง:</strong>{" "}
                           Imp รวม {row.operatingA} A {row.operatingPass ? "≤" : ">"} {tracker.maxOperatingCurrentA} A ·{" "}
-                          Isc รวม {row.shortCircuitA} A {row.shortCircuitPass ? "≤" : ">"} {tracker.maxShortCircuitCurrentA} A ·{" "}
-                          กระแสออกแบบวงจร {row.designCircuitCurrentA} A (Isc × {wt.currents.safetyFactor}; ไม่ใช้ตัดสินพิกัด MPPT)
+                          Isc รวม {row.shortCircuitA} A {row.shortCircuitPass ? "≤" : ">"} {tracker.maxShortCircuitCurrentA} A
                         </span>
                       </li>
                     ))}

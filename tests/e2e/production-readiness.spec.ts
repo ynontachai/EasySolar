@@ -58,6 +58,7 @@ for (const viewport of viewports) {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("heading", { name: /รูปแบบการต่อที่เหมาะสม.*DC\/AC 1\.20–1\.50/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "MPPT 1 / MPPT 2", exact: true })).toBeVisible();
+    await expect(page.getByText("กระแสออกแบบวงจร", { exact: false })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: /ออกแบบการต่อแบบ Custom/ })).toBeVisible();
     await expect(page.getByRole("link", { name: "ส่งให้ทีมวิศวกรตรวจทาน" })).toHaveCount(0);
 
