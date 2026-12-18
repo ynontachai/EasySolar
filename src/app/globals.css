@@ -178,8 +178,13 @@ a {
   width: 100%;
 }
 
-.theme-select:has(.theme-select__popover) {
+.theme-select[data-open="true"] {
   z-index: 40;
+}
+
+/* Give each closed picker a lower paint layer than its open neighbors. */
+.calc__pickers .theme-select:not([data-open="true"]) {
+  z-index: 0;
 }
 
 .theme-select__trigger {

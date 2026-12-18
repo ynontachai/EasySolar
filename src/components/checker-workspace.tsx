@@ -133,8 +133,6 @@ function PvModulePicker({
               value: manufacturer,
             }))}
             placeholder="เลือกยี่ห้อ"
-            searchable
-            searchPlaceholder="ค้นหายี่ห้อ"
             value={selectedManufacturer}
           />
         </div>
@@ -265,8 +263,6 @@ function InverterPicker({
             value: option.value,
           }))}
           placeholder="เลือกรุ่น"
-          searchPlaceholder="ค้นหารุ่นหรือสเปก"
-          searchable
           value={value}
         />
         <p className="field-help">รุ่นที่แสดงตรงกับยี่ห้อและประเภทที่เลือก</p>

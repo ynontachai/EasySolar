@@ -122,6 +122,8 @@ export function ThemeSelect({
   );
 
   useEffect(() => {
+    if (!isOpen) return;
+
     function closeOnOutsidePointer(event: PointerEvent) {
       if (!rootRef.current?.contains(event.target as Node)) setIsOpen(false);
     }
@@ -137,7 +139,7 @@ export function ThemeSelect({
       document.removeEventListener("pointerdown", closeOnOutsidePointer);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, []);
+  }, [isOpen]);
 
   function moveFocus(direction: 1 | -1) {
     if (!displayedOptions.length) return;
@@ -236,7 +238,7 @@ export function ThemeSelect({
   }
 
   return (
-    <div className="theme-select" data-disabled={disabled || undefined} data-tone={tone} ref={rootRef}>
+    <div className="theme-select" data-disabled={disabled || undefined} data-open={isOpen || undefined} data-tone={tone} ref={rootRef}>
       {name ? <input name={name} type="hidden" value={value} /> : null}
       <button
         aria-controls={listboxId}

@@ -49,13 +49,30 @@ for (const viewport of viewports) {
 
     await page.locator("#pv-module-manufacturer").click();
     await expect(page.locator("#pv-module-manufacturer-listbox")).toBeVisible();
-    await expect(page.getByPlaceholder("ค้นหายี่ห้อ")).toBeFocused();
+    await expect(page.locator(".theme-select__popover input[type=search]")).toHaveCount(0);
+    await expect(page.locator("#pv-module-manufacturer")).toBeFocused();
     await page.keyboard.press("Escape");
+    await expect(page.locator("#pv-module-manufacturer")).toBeFocused();
 
     await page.locator("#inverter-model").click();
-    await expect(page.locator("#inverter-model-listbox")).toBeVisible();
-    await expect(page.getByPlaceholder("ค้นหารุ่นหรือสเปก")).toBeFocused();
-    await page.keyboard.press("Escape");
+    const modelList = page.locator("#inverter-model-listbox");
+    await expect(modelList).toBeVisible();
+    await expect(page.locator(".theme-select__popover input[type=search]")).toHaveCount(0);
+    await expect(page.locator("#inverter-model")).toBeFocused();
+    await modelList.getByRole("option", { selected: true }).click();
+
+    await page.locator("#inverter-manufacturer").click();
+    const brandList = page.locator("#inverter-manufacturer-listbox");
+    await expect(modelList).toHaveCount(0);
+    await expect(brandList).toBeVisible();
+    const openMenuIsAboveModel = await brandList.evaluate((list) => {
+      const brandPicker = list.closest(".theme-select");
+      const modelPicker = document.querySelector("#inverter-model")?.closest(".theme-select");
+      if (!brandPicker || !modelPicker) return false;
+      return Number(getComputedStyle(brandPicker).zIndex) > Number(getComputedStyle(modelPicker).zIndex);
+    });
+    expect(openMenuIsAboveModel).toBe(true);
+    await brandList.getByRole("option").first().click();
     await expect(page.getByRole("heading", { name: /รูปแบบการต่อที่เหมาะสม.*DC\/AC 1\.20–1\.50/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "MPPT 1 / MPPT 2", exact: true })).toBeVisible();
     await expect(page.getByText("กระแสออกแบบวงจร", { exact: false })).toHaveCount(0);
