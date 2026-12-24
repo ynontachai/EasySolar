@@ -115,7 +115,7 @@ export function CustomConnectionDesigner({ result }: { result: SizingResult }) {
   return (
     <div className="custom-layout">
       <p className="custom-layout__intro">
-        กำหนดจำนวนแผงในแต่ละ String ได้เอง ระบบแสดงเฉพาะจำนวน String ที่ผ่านข้อจำกัดกระแสของ MPPT ตามผลในข้อ 4
+        กำหนดจำนวนแผงในแต่ละ String ได้เอง ระบบแสดงเฉพาะจำนวน String ที่ผ่านข้อจำกัดกระแสของ MPPT ตามรายละเอียด “จำนวนสตริงต่อ MPPT”
       </p>
 
       <form

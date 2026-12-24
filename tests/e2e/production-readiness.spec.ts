@@ -10,8 +10,14 @@ for (const viewport of viewports) {
   test(`${viewport.name} reflows without horizontal overflow`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/");
-
     await expect(page.getByRole("heading", { level: 1 })).toContainText("จับคู่แผงโซลาร์");
+    await expect(page.locator(".calc__pickers")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+    await page.getByRole("link", { name: "เริ่มคำนวณจับคู่" }).click();
+    await expect(page).toHaveURL(/\/checker$/);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("จับคู่แผงกับอินเวอร์เตอร์");
+    await page.reload();
+    await expect(page).toHaveURL(/\/checker$/);
     await expect(page.locator("#calculator")).toBeVisible();
     await expect(page.locator("#inverter-model")).toContainText("10 kW");
     await expect(page.locator(".picker").first().locator(".field-group > label")).toHaveText([
@@ -74,6 +80,12 @@ for (const viewport of viewports) {
     expect(openMenuIsAboveModel).toBe(true);
     await brandList.getByRole("option").first().click();
     await expect(page.getByRole("heading", { name: /รูปแบบการต่อที่เหมาะสม.*DC\/AC 1\.20–1\.50/ })).toBeVisible();
+    const layouts = page.getByRole("heading", { name: "เลือกแบบการต่อ" });
+    const engineering = page.locator(".calc__engineering");
+    await expect(layouts).toBeVisible();
+    await expect(engineering).not.toHaveAttribute("open", "");
+    expect(await layouts.evaluate((element) => Boolean(element.compareDocumentPosition(document.querySelector(".calc__engineering")!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+    await engineering.locator("summary").click();
     await expect(page.getByRole("heading", { name: "MPPT 1 / MPPT 2", exact: true })).toBeVisible();
     await expect(page.getByText("กระแสออกแบบวงจร", { exact: false })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: /ออกแบบการต่อแบบ Custom/ })).toBeVisible();
@@ -110,14 +122,15 @@ for (const viewport of viewports) {
 }
 
 test("formula uses datasheet percent units and incomplete data blocks ordering", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/checker");
+  await page.locator(".calc__engineering summary").click();
   await expect(page.getByText("βVmp% ÷ 100", { exact: false }).first()).toBeVisible();
   await expect(page.getByText("ยังไม่เปิดการสั่งซื้อชุดนี้")).toBeVisible();
   await expect(page.getByText("Datasheet แผงยังไม่ผ่านการตรวจสอบ", { exact: true })).toBeVisible();
 });
 
 test("custom layout follows inverter MPPT and string input counts", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/checker");
 
   await expect(page.getByRole("spinbutton", { name: /จำนวนแผง MPPT \d String \d$/ })).toHaveCount(2);
   await expect(page.getByRole("spinbutton", { name: /String 2$/ })).toHaveCount(0);
@@ -145,4 +158,29 @@ test("authenticated PDF preview is frameable only by EasySolar", async ({ reques
 
   expect(response.headers()["content-security-policy"]).toContain("frame-ancestors 'self'");
   expect(response.headers()["x-frame-options"]).toBe("SAMEORIGIN");
+});
+
+test("legacy anchors still lead to the checker and its review flow", async ({ page }) => {
+  await page.goto("/#calculator");
+  await expect(page.getByRole("link", { name: "เริ่มคำนวณจับคู่" })).toBeVisible();
+  await page.goto("/#order");
+  await expect(page.locator("#order").getByRole("link", { name: "เข้าเครื่องมือ" })).toBeVisible();
+  await page.locator("#order").getByRole("link", { name: "เข้าเครื่องมือ" }).click();
+  await expect(page).toHaveURL(/\/checker$/);
+  await expect(page.getByRole("link", { name: "หน้าหลัก", exact: true })).toBeVisible();
+  await expect(page.locator("#order")).toBeVisible();
+});
+
+test("failed recalculation hides prior layout and CTA until fresh result", async ({ page }) => {
+  await page.goto("/checker");
+  await expect(page.getByRole("heading", { name: "เลือกแบบการต่อ" })).toBeVisible();
+  await page.route("**/api/v1/sizing/evaluate", async (route) => {
+    await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "จำลองข้อผิดพลาด" }) });
+  });
+  await page.getByText("ปรับเงื่อนไขการคำนวณ", { exact: true }).click();
+  await page.getByRole("button", { name: "คำนวณใหม่" }).click();
+  await expect(page.getByText("จำลองข้อผิดพลาด", { exact: false })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "เลือกแบบการต่อ" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "ส่งให้ทีมวิศวกรตรวจทาน" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "ลองคำนวณอีกครั้ง" })).toBeVisible();
 });
