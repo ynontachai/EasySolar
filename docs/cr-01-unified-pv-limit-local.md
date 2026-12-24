@@ -1,0 +1,11 @@
+# CR-01.1–01.2 — Unified PV power limit (local)
+Product Owner confirmed in voice call 24 Dec 2026: two data values → smaller; one → use that one; public display one label “กำลัง PV สูงสุดที่แนะนำ”. Keep both original fields and reviewer provenance; missing both → no automatic estimate, show independent voltage/current checks and no orderable layout until required conditions are met. Existing explicit manual calculation-only override remains available only when both fields are absent, labeled USER_OVERRIDE, no change to stored datasheet. Neither value is reclassified as a manufacturer-certified hard maximum. Existing limits for voltage, current, MPPT, verification, design basis and DC/AC remain unchanged.
+
+Engine 0.8.0 (local commit be19afd), shared effectivePvPowerLimit domain function, same source in engine candidate cap/R07, walkthrough, Custom check and public row/formula. Current Preview and Production have not been changed; no push/deploy. Unit tests 150/150, including min both directions, recommended only, max only, tie, missing both partial, custom over cap and ignoring undesired override.
+
+Release gate: full local verification, owner review of before/after golden cases, actual deployment only on separate approval; never auto-promote a result to an approved engineering design.
+
+## Next backlog
+- Slice 2 / CR-02.1 product media: existing product_media stores model, optional variant, alt text and primary/gallery, but primary uniqueness is at model level; checker already renders a spec image when an asset exists. Need read-only published model/SKU/revision/asset manifest, missing image exception reasons, exact-model applicability, rights and human-review ownership, then approved crops. Don't assume image completeness or reuse manufacturer images across models without evidence.
+- CR-02.2 import media candidates: approved crop review, provenance (source page and region), model applicability, confidence/exception; never automatically publish AI-selected images. Selector/Checkout placement and no-overflow acceptance still needed.
+- CR-04 server-side draft and ownership/revalidation still pending; mock only. CR-05 price design candidate prepared separately; CR-06 payment deferred until business, security, engineering and pricing gates are resolved.
