@@ -81,3 +81,32 @@
   .landing-review > .button { width: 100%; }
   .calc__engineering { padding: 0 12px; }
 }
+
+/* CR-04: private-price checkout demonstration. No commerce API or payment. */
+.mock-checkout__candidate-action { display: flex; justify-content: flex-end; padding: 16px; border-top: 1px solid var(--line); }
+.mock-checkout__candidate-action > p { margin: 0; color: var(--ink-soft); }
+.mock-checkout__candidate-action .button { min-height: 44px; }
+.mock-checkout { width: min(720px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 0; margin: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); color: var(--ink); overflow-y: auto; }
+.mock-checkout::backdrop { background: rgb(12 24 38 / .65); }
+.mock-checkout__content { display: grid; gap: 16px; padding: clamp(16px, 4vw, 32px); min-width: 0; overflow-wrap: anywhere; }
+.mock-checkout__content h2, .mock-checkout__content h3 { margin: 0 0 8px; }
+.mock-checkout__content p { margin: 6px 0; line-height: 1.55; }
+.mock-checkout__card { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.mock-checkout__items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 12px 0; }
+.mock-checkout__items dt { color: var(--ink-soft); font-size: 14px; }
+.mock-checkout__items dd { margin: 4px 0; font-weight: 600; }
+.mock-checkout__items .mock-checkout__revision { font-size: 12px; font-weight: 400; color: var(--ink-soft); }
+.mock-checkout__card summary { min-height: 44px; display: list-item; cursor: pointer; padding-block: 12px; }
+.mock-checkout__note { color: var(--ink-soft); font-size: 14px; }
+.mock-checkout__quantity { display: grid; grid-template-columns: 44px minmax(0, 100px) 44px; gap: 8px; align-items: center; }
+.mock-checkout__quantity button, .mock-checkout__quantity input { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--ink); text-align: center; min-width: 0; }
+.mock-checkout__quantity button { display: grid; place-items: center; cursor: pointer; }
+.mock-checkout__totals { display: grid; gap: 4px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.mock-checkout__actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.mock-checkout__actions .button { min-height: 44px; }
+.mock-checkout button:disabled { opacity: .5; cursor: not-allowed; }
+.mock-checkout__confirmed { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+@media (max-width: 540px) {
+  .mock-checkout__items { grid-template-columns: minmax(0, 1fr); }
+  .mock-checkout__actions .button, .mock-checkout__candidate-action .button { width: 100%; }
+}

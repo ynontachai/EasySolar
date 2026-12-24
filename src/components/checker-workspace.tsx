@@ -9,6 +9,8 @@ import {
 } from "@/domain/sizing/constants";
 import type { RuleFinding, RuleStatus, SizingResult } from "@/domain/sizing/types";
 import { CustomConnectionDesigner } from "@/components/custom-connection-designer";
+import { MockCheckout } from "@/components/mock-checkout";
+import { canSelectCandidate, createMockSnapshot, getMockDraft, type MockDraft, type MockSelection } from "@/domain/commerce/mock-checkout";
 import { ThemeSelect } from "@/components/theme-select";
 
 export interface CheckerEquipmentOption {
@@ -449,6 +451,16 @@ export function CheckerWorkspace({
   const [rearIscA, setRearIscA] = useState("");
   const [rearImpA, setRearImpA] = useState("");
   const latestRequest = useRef(0);
+  const editVersion = useRef(0);
+  const [assumptionsDirty, setAssumptionsDirty] = useState(false);
+  const [checkoutDraft, setCheckoutDraft] = useState<MockDraft | null>(null);
+  const mockDrafts = useRef(new Map<string, MockDraft>());
+
+  function openMockCheckout(selection: MockSelection) {
+    if (!resultIsCurrent || assumptionsDirty || checkoutDraft) return;
+    const snapshot = createMockSnapshot(result, selection);
+    if (snapshot) setCheckoutDraft(getMockDraft(mockDrafts.current, snapshot));
+  }
 
   function clearOverrides() {
     setOverrideMaxDcPowerKw("");
@@ -468,6 +480,7 @@ export function CheckerWorkspace({
     const pvModuleId = next.pvModule ?? pvModule;
     const inverterId = next.inverter ?? inverter;
     const requestId = ++latestRequest.current;
+    const submittedVersion = editVersion.current;
     setIsLoading(true);
     setErrorMessage("");
 
@@ -513,7 +526,10 @@ export function CheckerWorkspace({
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message ?? "ไม่สามารถคำนวณได้");
-      if (requestId === latestRequest.current) setResult(payload as SizingResult);
+      if (requestId === latestRequest.current) {
+        setResult(payload as SizingResult);
+        setAssumptionsDirty(submittedVersion !== editVersion.current);
+      }
     } catch (error) {
       if (requestId === latestRequest.current) {
         setErrorMessage(error instanceof Error ? error.message : "เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ");
@@ -535,7 +551,7 @@ export function CheckerWorkspace({
   const hasUserOverrides = result.overrides !== null;
   const resultMatchesSelection = result.equipment.inverter.id === inverter && result.equipment.pvModule.id === pvModule;
   const resultIsCurrent = resultMatchesSelection && !isLoading && !errorMessage;
-  const canOrder = resultIsCurrent && result.overallStatus === "PRELIMINARY_COMPATIBLE" && Boolean(bestCandidate) && result.blockingReasons.length === 0;
+  const canOrder = resultIsCurrent && !assumptionsDirty && result.overallStatus === "PRELIMINARY_COMPATIBLE" && Boolean(bestCandidate) && result.blockingReasons.length === 0;
   const trackerSeriesGroups = groupTrackersBySeriesRange(wt.trackers);
 
   return (
@@ -578,6 +594,7 @@ export function CheckerWorkspace({
       {resultIsCurrent ? (
         <section className="calc__steps calc__layouts" aria-labelledby="layout-heading">
           <h2 id="layout-heading">เลือกแบบการต่อ</h2>
+          {assumptionsDirty ? <p role="status" className="form-error">มีการแก้เงื่อนไข โปรดคำนวณใหม่ก่อนเลือกสั่งซื้อ</p> : null}
           <Step
             number={1}
             title={`รูปแบบการต่อที่เหมาะสม (DC/AC ${MIN_RECOMMENDED_DC_AC_RATIO.toFixed(2)}–${MAX_RECOMMENDED_DC_AC_RATIO.toFixed(2)})`}
@@ -598,6 +615,11 @@ export function CheckerWorkspace({
                       </span>
                     </header>
                     <ConnectionLayout candidate={candidate} />
+                    <div className="mock-checkout__candidate-action">
+                      {!assumptionsDirty && canSelectCandidate(result, candidate) ? (
+                        <button type="button" className="button button--sun" onClick={() => openMockCheckout({ kind: "recommended", candidateId: candidate.id })}>สั่งซื้อแบบนี้</button>
+                      ) : <p>ยังเลือกสั่งซื้อไม่ได้: {assumptionsDirty ? "ต้องคำนวณใหม่" : "ผลตรวจยังไม่ผ่านหรือข้อมูลไม่ครบ"}</p>}
+                    </div>
                   </article>
                 ))}
               </div>
@@ -618,7 +640,7 @@ export function CheckerWorkspace({
           </Step>
 
           <Step number={2} title="ออกแบบการต่อแบบ Custom">
-            <CustomConnectionDesigner key={result.calculationId} result={result} />
+            <CustomConnectionDesigner key={result.calculationId} result={result} onMockOrder={assumptionsDirty ? undefined : (layout) => openMockCheckout({ kind: "custom", layout })} />
           </Step>
         </section>
       ) : null}
@@ -791,6 +813,7 @@ export function CheckerWorkspace({
         <details className="calc__advanced">
           <summary>ปรับเงื่อนไขการคำนวณ</summary>
           <form
+            onChange={() => { editVersion.current += 1; setAssumptionsDirty(true); }}
             onSubmit={(event) => {
               event.preventDefault();
               void calculate();
@@ -960,6 +983,8 @@ export function CheckerWorkspace({
           ) : null}
         </section>
       ) : <div id="order" />}
+
+      {checkoutDraft ? <MockCheckout draft={checkoutDraft} onClose={() => setCheckoutDraft(null)} /> : null}
 
       <p className="calc__disclaimer">
         ผลคำนวณเบื้องต้นสำหรับฝั่ง DC เท่านั้น ไม่ใช่แบบรับรองวิศวกรรม ควรให้วิศวกรและคู่มือผู้ผลิตตรวจทานก่อนติดตั้ง

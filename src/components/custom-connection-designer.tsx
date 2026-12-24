@@ -89,7 +89,7 @@ function resultLabel(status: CustomCheckStatus) {
   return "ยังตรวจแบบ Custom ได้ไม่ครบ";
 }
 
-export function CustomConnectionDesigner({ result }: { result: SizingResult }) {
+export function CustomConnectionDesigner({ result, onMockOrder }: { result: SizingResult; onMockOrder?: (layout: CustomTrackerLayout[]) => void }) {
   const [layout, setLayout] = useState<CustomTrackerLayout[]>(() =>
     createDefaultCustomLayout(result),
   );
@@ -321,6 +321,11 @@ export function CustomConnectionDesigner({ result }: { result: SizingResult }) {
                 ))}
               </section>
             ))}
+          </div>
+          <div className="mock-checkout__candidate-action">
+            {evaluation.overallStatus === "PASS" && !evaluation.blockingReasons.length && !result.blockingReasons.length && onMockOrder ? (
+              <button type="button" className="button button--sun" onClick={() => onMockOrder(layout)}>สั่งซื้อแบบนี้</button>
+            ) : <p>ยังเลือกสั่งซื้อแบบ Custom ไม่ได้: ต้องตรวจผ่านและใช้ผลคำนวณล่าสุด</p>}
           </div>
         </section>
       ) : null}
