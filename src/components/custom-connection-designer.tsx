@@ -235,8 +235,8 @@ export function CustomConnectionDesigner({ result, onMockOrder }: { result: Sizi
               value={evaluation.dcAcRatio.toFixed(2)}
             />
             <MetricRow
-              label="กำลังไฟฟ้ารวม"
-              limit={evaluation.maxDcPowerWp === null ? "ไม่พบกำลัง DC สูงสุด" : `≤ ${(evaluation.maxDcPowerWp / 1000).toFixed(2)} kW`}
+              label="กำลังไฟฟ้ารวมเทียบกำลัง PV สูงสุดที่แนะนำ"
+              limit={evaluation.effectivePvPowerWp === null ? "Datasheet ไม่ระบุขีดจำกัดกำลัง PV" : `≤ ${(evaluation.effectivePvPowerWp / 1000).toFixed(2)} kW`}
               status={evaluation.powerStatus}
               value={`${(evaluation.totalDesignDcPowerWp / 1000).toFixed(2)} kW`}
             />

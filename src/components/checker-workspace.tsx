@@ -654,8 +654,7 @@ export function CheckerWorkspace({
                 option={inverterOption}
                 rows={[
                   { label: "กำลังไฟฟ้า AC ขาออก", source: "DATASHEET", value: `${inv.ratedAcKw} kW` },
-                  { label: "กำลัง PV สูงสุดที่แนะนำ", source: inv.maxRecommendedPvWp === null ? "MISSING" : "DATASHEET", value: inv.maxRecommendedPvWp === null ? "—" : `${inv.maxRecommendedPvWp.toLocaleString("en-US")} Wp` },
-                  { label: "กำลัง PV สูงสุดที่ใช้งานได้", source: inv.maxDcPowerSource, value: inv.maxDcPowerWp === null ? "—" : `${inv.maxDcPowerWp.toLocaleString("en-US")} Wp` },
+                  { label: "กำลัง PV สูงสุดที่แนะนำ", source: wt.maxModules === null ? "MISSING" : wt.maxModules.basis === "MAX_DC_POWER" ? inv.maxDcPowerSource : "DATASHEET", value: wt.maxModules === null ? "Datasheet ไม่ระบุขีดจำกัดกำลัง PV" : `${wt.maxModules.limitWp.toLocaleString("en-US")} Wp` },
                   { label: "แรงดันขาเข้าสูงสุด", source: "DATASHEET", value: `${inv.maxDcVoltageV} Vdc` },
                   { label: "แรงดันเริ่มทำงาน", source: inv.startupVoltageSource, value: inv.startupVoltageV === null ? "—" : `${inv.startupVoltageV} V` },
                   { label: "ช่วงแรงดัน MPPT", source: "DATASHEET", value: wt.trackers.map((tracker) => `#${tracker.trackerIndex} ${tracker.mpptMinV}–${tracker.mpptMaxV} V`).join(" · ") },
@@ -691,9 +690,7 @@ export function CheckerWorkspace({
                 {wt.maxModules ? (
                   <div className="formula">
                     <p>
-                      {wt.maxModules.basis === "MAX_DC_POWER"
-                        ? "กำลัง PV สูงสุดที่ใช้งานได้ (hard limit)"
-                        : "กำลัง PV สูงสุดที่แนะนำ"} ÷ กำลังแผงที่ใช้ในการออกแบบ
+                      กำลัง PV สูงสุดที่แนะนำ ÷ กำลังแผงที่ใช้ในการออกแบบ
                     </p>
                     <p>
                       {wt.maxModules.limitWp.toLocaleString("en-US")} ÷ {wt.maxModules.modulePowerWp} = {(wt.maxModules.limitWp / wt.maxModules.modulePowerWp).toFixed(1)}
@@ -701,7 +698,7 @@ export function CheckerWorkspace({
                     <strong>{wt.maxModules.modules} แผง</strong>
                   </div>
                 ) : (
-                  <p className="calc__missing">Datasheet ไม่ระบุกำลัง PV สูงสุด จึงคำนวณข้อนี้ไม่ได้</p>
+                  <p className="calc__missing">Datasheet ไม่ระบุขีดจำกัดกำลัง PV จึงคำนวณข้อนี้ไม่ได้</p>
                 )}
               </Step>
 
@@ -851,7 +848,7 @@ export function CheckerWorkspace({
                 </div>
               </div>
             </div>
-            {(inv.maxDcPowerSource !== "DATASHEET" ||
+            {((wt.maxModules === null || inv.maxDcPowerSource === "USER_OVERRIDE") ||
               inv.startupVoltageSource !== "DATASHEET" ||
               pv.betaVocInputSource === "MISSING" || pv.betaVocInputSource === "USER_OVERRIDE" ||
               pv.betaVmpInputSource === "MISSING" || pv.betaVmpInputSource === "USER_OVERRIDE" ||
@@ -866,9 +863,9 @@ export function CheckerWorkspace({
                 </div>
 
                 <div className="field-row">
-                  {inv.maxDcPowerSource !== "DATASHEET" ? (
+                  {(wt.maxModules === null || inv.maxDcPowerSource === "USER_OVERRIDE") ? (
                     <div className="field-group">
-                      <label htmlFor="override-max-dc-power">Max DC power ที่ใช้ตรวจ</label>
+                      <label htmlFor="override-max-dc-power">กำลัง PV สูงสุดที่แนะนำ (ผู้ใช้กรอก)</label>
                       <div className="unit-input">
                         <input id="override-max-dc-power" min={0.1} onChange={(event) => setOverrideMaxDcPowerKw(event.target.value)} required step="0.1" type="number" value={overrideMaxDcPowerKw} />
                         <span>kWp</span>

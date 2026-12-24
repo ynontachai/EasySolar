@@ -8,6 +8,7 @@ import type {
   SizingInput,
   SizingResult,
 } from "./types";
+import { effectivePvPowerLimit } from "./pv-power-limit";
 import { buildWalkthrough } from "./walkthrough";
 import {
   MAX_SERIES_MODULES,
@@ -15,7 +16,7 @@ import {
   MIN_RECOMMENDED_DC_AC_RATIO,
 } from "./constants";
 
-export const ENGINE_VERSION = "0.7.0";
+export const ENGINE_VERSION = "0.8.0";
 const STC_REFERENCE_TEMPERATURE_C = 25;
 const MAX_CANDIDATES_TO_RETURN = 5;
 
@@ -32,7 +33,7 @@ function getApplicableOverrides(input: SizingInput): SizingInput["overrides"] {
     ...(input.pvModule.isBifacial && input.pvModule.bifacialDesignCase === null && requested.bifacial
       ? { bifacial: requested.bifacial }
       : {}),
-    ...(input.inverter.maxDcPowerWp === null && requested.maxDcPowerWp !== undefined
+    ...(effectivePvPowerLimit(input.inverter) === null && requested.maxDcPowerWp !== undefined
       ? { maxDcPowerWp: requested.maxDcPowerWp }
       : {}),
     ...(input.inverter.startupVoltageV === null && requested.startupVoltageV !== undefined
@@ -256,7 +257,7 @@ function getBlockingReasons(input: SizingInput) {
   if (input.pvModule.betaVocPerC === null) reasons.push("Datasheet แผงไม่มี βVoc");
   if (input.pvModule.betaVmpPerC === null) reasons.push("Datasheet แผงไม่มี βVmp");
   if (input.inverter.startupVoltageV === null) reasons.push("Datasheet อินเวอร์เตอร์ไม่มี Startup voltage");
-  if (input.inverter.maxDcPowerWp === null) reasons.push("Datasheet อินเวอร์เตอร์ไม่มี Max DC power");
+  if (effectivePvPowerLimit(input.inverter) === null) reasons.push("Datasheet ไม่ระบุขีดจำกัดกำลัง PV");
   if (input.inverter.trackers.length === 0) reasons.push("อินเวอร์เตอร์ไม่มีข้อมูล MPPT");
   if (input.pvModule.datasheet.verificationStatus !== "verified") {
     reasons.push("Datasheet แผงยังไม่ผ่านการตรวจสอบ");
@@ -272,7 +273,7 @@ function hasEngineeringDataBlocker(input: SizingInput) {
     input.pvModule.betaVocPerC === null ||
     input.pvModule.betaVmpPerC === null ||
     input.inverter.startupVoltageV === null ||
-    input.inverter.maxDcPowerWp === null ||
+    effectivePvPowerLimit(input.inverter) === null ||
     input.inverter.trackers.length === 0 ||
     input.pvModule.datasheet.verificationStatus !== "verified" ||
     input.inverter.datasheet.verificationStatus !== "verified"
@@ -321,7 +322,7 @@ function combineTrackerOptions(input: SizingInput): CandidateState[] {
 
   const design = getDesignElectricals(input.pvModule);
   const hardModuleLimit = Math.floor(
-    (input.inverter.maxDcPowerWp ?? 0) / design.pmaxWp,
+    (effectivePvPowerLimit(input.inverter)?.limitWp ?? 0) / design.pmaxWp,
   );
   let states: CandidateState[] = [{ configurations: [], findings: [], totalModules: 0 }];
 
@@ -483,48 +484,28 @@ function powerFindings(
   totalDcPowerWp: number,
   designTotalDcPowerWp: number,
 ): RuleFinding[] {
-  const { inverter } = input;
-  const findings: RuleFinding[] = [];
+  const limit = effectivePvPowerLimit(input.inverter);
+  const status: RuleStatus = limit === null
+    ? "INCOMPLETE"
+    : designTotalDcPowerWp <= limit.limitWp ? "PASS" : "FAIL";
 
-  const hardStatus: RuleStatus =
-    inverter.maxDcPowerWp === null
-      ? "INCOMPLETE"
-      : designTotalDcPowerWp <= inverter.maxDcPowerWp
-        ? "PASS"
-        : "FAIL";
-
-  findings.push({
+  return [{
     ruleId: "R07_POWER",
     group: "POWER",
-    label: "กำลัง DC รวมเทียบขีดจำกัด",
-    status: hardStatus,
-    measured:
-      designTotalDcPowerWp === totalDcPowerWp
-        ? `${round(totalDcPowerWp / 1000, 3)} kWp`
-        : `${round(designTotalDcPowerWp / 1000, 3)} kW design (${round(totalDcPowerWp / 1000, 3)} kWp front)`,
-    limit:
-      inverter.maxDcPowerWp === null
-        ? "ไม่พบ hard maximum"
-        : `≤ ${round(inverter.maxDcPowerWp / 1000, 3)} kWp`,
-    rationale: "แยก hard maximum ออกจากค่ากำลัง PV ที่ผู้ผลิตแนะนำ",
-  });
-
-  if (
-    inverter.maxRecommendedPvWp !== null &&
-    designTotalDcPowerWp > inverter.maxRecommendedPvWp
-  ) {
-    findings.push({
-      ruleId: "R07_POWER_RECOMMENDED",
-      group: "POWER",
-      label: "ช่วงกำลัง PV ที่แนะนำ",
-      status: "WARNING",
-      measured: `${round(designTotalDcPowerWp / 1000, 3)} kW design`,
-      limit: `แนะนำ ≤ ${round(inverter.maxRecommendedPvWp / 1000, 3)} kWp`,
-      rationale: "เกินช่วงแนะนำแต่ไม่ตีความเป็น hard fail โดยอัตโนมัติ",
-    });
-  }
-
-  return findings;
+    label: "กำลัง PV สูงสุดที่แนะนำ",
+    status,
+    measured: designTotalDcPowerWp === totalDcPowerWp
+      ? `${round(totalDcPowerWp / 1000, 3)} kWp`
+      : `${round(designTotalDcPowerWp / 1000, 3)} kW design (${round(totalDcPowerWp / 1000, 3)} kWp front)`,
+    limit: limit === null
+      ? "Datasheet ไม่ระบุขีดจำกัดกำลัง PV"
+      : `≤ ${round(limit.limitWp / 1000, 3)} kWp`,
+    rationale: limit?.basis === "MAX_DC_POWER"
+      ? "ใช้ค่า Max DC/PV input power ที่ต่ำกว่าหรือเป็นค่าเดียวที่มี"
+      : limit?.basis === "MAX_RECOMMENDED_PV"
+        ? "ใช้ค่า Max recommended PV ที่ต่ำกว่าหรือเป็นค่าเดียวที่มี"
+        : "ข้อมูลกำลัง PV ไม่เพียงพอ",
+  }];
 }
 
 export function evaluateSizing(

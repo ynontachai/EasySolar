@@ -157,6 +157,7 @@ describe("evaluateSizing", () => {
     const inverter = {
       ...demoInverters[0],
       maxDcPowerWp: null,
+      maxRecommendedPvWp: null,
       datasheet: { ...verifiedDatasheet, revisionId: demoInverters[0].datasheet.revisionId },
     };
 

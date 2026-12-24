@@ -1,3 +1,4 @@
+import { effectivePvPowerLimit } from "./pv-power-limit";
 import type { InverterSpec, PvModuleSpec } from "@/domain/catalog/types";
 import type { SizingAssumptions, SizingOverrides, SizingWalkthrough } from "./types";
 
@@ -26,17 +27,7 @@ export function buildWalkthrough(
   const trackers = inverter.trackers;
   const design = pvModule.bifacialDesignCase;
   const designPmaxWp = design?.pmaxWp ?? pvModule.pmaxWp;
-  const powerLimitCandidates = [
-    inverter.maxDcPowerWp === null
-      ? null
-      : { basis: "MAX_DC_POWER" as const, limitWp: inverter.maxDcPowerWp },
-    inverter.maxRecommendedPvWp === null
-      ? null
-      : { basis: "MAX_RECOMMENDED_PV" as const, limitWp: inverter.maxRecommendedPvWp },
-  ].filter((value): value is NonNullable<typeof value> => value !== null);
-  const selectedPowerLimit = powerLimitCandidates.sort(
-    (left, right) => left.limitWp - right.limitWp,
-  )[0] ?? null;
+  const selectedPowerLimit = effectivePvPowerLimit(inverter);
   const powerLimitWp = selectedPowerLimit?.limitWp ?? null;
   const maxModules = powerLimitWp === null ? null : Math.floor(powerLimitWp / designPmaxWp);
 

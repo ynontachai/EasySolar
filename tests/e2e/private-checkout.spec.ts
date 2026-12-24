@@ -10,6 +10,15 @@ for (const width of [390, 768, 1440]) {
     await page.route("**/api/v1/sizing/evaluate", (route) => route.fulfill({ json: sizing }));
     await page.getByText("ปรับเงื่อนไขการคำนวณ", { exact: true }).click();
     await page.locator(".calc__advanced form button[type=submit]").click();
+    const specToggle = page.locator(".calc__engineering summary");
+    await specToggle.click();
+    const spec = page.locator(".spec-card").first();
+    await expect(spec.getByText("กำลัง PV สูงสุดที่แนะนำ", { exact: true })).toHaveCount(1);
+    await expect(spec.getByText("13,000 Wp", { exact: false })).toBeVisible();
+    await expect(spec.getByText("กำลัง PV สูงสุดที่ใช้งานได้", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("กำลัง PV สูงสุดที่แนะนำ ÷ กำลังแผงที่ใช้ในการออกแบบ", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await specToggle.click();
     const cards = page.locator(".layout-card");
     await expect(cards).toHaveCount(sizing.candidates.length);
     const index = sizing.candidates.length - 1;

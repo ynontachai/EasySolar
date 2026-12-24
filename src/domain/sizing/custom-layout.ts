@@ -43,7 +43,7 @@ export interface CustomLayoutEvaluation {
   blockingReasons: string[];
   dataStatus: CustomCheckStatus;
   dcAcRatio: number;
-  maxDcPowerWp: number | null;
+  effectivePvPowerWp: number | null;
   maxModules: number | null;
   moduleCountStatus: CustomCheckStatus;
   overallStatus: CustomCheckStatus;
@@ -128,9 +128,9 @@ export function evaluateCustomLayout(
   );
   const dataStatus: CustomCheckStatus = result.blockingReasons.length > 0 ? "INCOMPLETE" : "PASS";
   const powerStatus = statusFor(
-    walkthrough.inverterLimits.maxDcPowerWp === null
+    walkthrough.maxModules === null
       ? null
-      : totalDesignDcPowerWp <= walkthrough.inverterLimits.maxDcPowerWp,
+      : totalDesignDcPowerWp <= walkthrough.maxModules.limitWp,
   );
   const moduleCountStatus = statusFor(
     walkthrough.maxModules === null
@@ -245,7 +245,7 @@ export function evaluateCustomLayout(
     blockingReasons: result.blockingReasons,
     dataStatus,
     dcAcRatio,
-    maxDcPowerWp: walkthrough.inverterLimits.maxDcPowerWp,
+    effectivePvPowerWp: walkthrough.maxModules?.limitWp ?? null,
     maxModules: walkthrough.maxModules?.modules ?? null,
     moduleCountStatus,
     overallStatus,
