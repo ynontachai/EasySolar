@@ -6,6 +6,7 @@ import "@fontsource/kanit/600.css";
 import "@fontsource/kanit/700.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
+import "./checker-journey.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://easysolar.in.th"),

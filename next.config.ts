@@ -59,11 +59,9 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // EasySolar is a single landing page; legacy routes land there. Temporary
-  // redirects keep the old pages restorable.
+  // Checker has its own route. Preserve existing redirects for retired pages.
   async redirects() {
     return [
-      { source: "/checker", destination: "/#calculator", permanent: false },
       { source: "/equipment", destination: "/", permanent: false },
       { source: "/community-buy/:path*", destination: "/", permanent: false },
       { source: "/solar-value/:path*", destination: "/", permanent: false },

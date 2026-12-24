@@ -533,7 +533,9 @@ export function CheckerWorkspace({
   const inverterOption = inverterOptions.find((option) => option.value === result.equipment.inverter.id);
   const bestCandidate = result.candidates[0];
   const hasUserOverrides = result.overrides !== null;
-  const canOrder = result.overallStatus === "PRELIMINARY_COMPATIBLE" && Boolean(bestCandidate) && result.blockingReasons.length === 0;
+  const resultMatchesSelection = result.equipment.inverter.id === inverter && result.equipment.pvModule.id === pvModule;
+  const resultIsCurrent = resultMatchesSelection && !isLoading && !errorMessage;
+  const canOrder = resultIsCurrent && result.overallStatus === "PRELIMINARY_COMPATIBLE" && Boolean(bestCandidate) && result.blockingReasons.length === 0;
   const trackerSeriesGroups = groupTrackersBySeriesRange(wt.trackers);
 
   return (
@@ -541,6 +543,7 @@ export function CheckerWorkspace({
       <div className="calc__pickers">
         <InverterPicker
           onChange={(value) => {
+            if (value === inverter) return;
             setInverter(value);
             clearOverrides();
             void calculate({ inverter: value, resetOverrides: true });
@@ -550,6 +553,7 @@ export function CheckerWorkspace({
         />
         <PvModulePicker
           onChange={(value) => {
+            if (value === pvModule) return;
             setPvModule(value);
             clearOverrides();
             void calculate({ pvModule: value, resetOverrides: true });
@@ -562,351 +566,369 @@ export function CheckerWorkspace({
       <div aria-live="polite" className="calc__status">
         {isLoading ? <p>กำลังคำนวณ…</p> : null}
         {errorMessage ? (
-          <p className="form-error" role="alert">
-            {errorMessage}
-          </p>
+          <div className="calc__error">
+            <p className="form-error" role="alert">{errorMessage} · ยังไม่มีผลคำนวณล่าสุด</p>
+            <button className="button button--outline" type="button" onClick={() => void calculate({ resetOverrides: !resultMatchesSelection })}>
+              ลองคำนวณอีกครั้ง
+            </button>
+          </div>
         ) : null}
       </div>
 
-      <div className="calc__specs">
-        <SpecCard
-          option={inverterOption}
-          rows={[
-            { label: "กำลังไฟฟ้า AC ขาออก", source: "DATASHEET", value: `${inv.ratedAcKw} kW` },
-            { label: "กำลัง PV สูงสุดที่แนะนำ", source: inv.maxRecommendedPvWp === null ? "MISSING" : "DATASHEET", value: inv.maxRecommendedPvWp === null ? "—" : `${inv.maxRecommendedPvWp.toLocaleString("en-US")} Wp` },
-            { label: "กำลัง PV สูงสุดที่ใช้งานได้", source: inv.maxDcPowerSource, value: inv.maxDcPowerWp === null ? "—" : `${inv.maxDcPowerWp.toLocaleString("en-US")} Wp` },
-            { label: "แรงดันขาเข้าสูงสุด", source: "DATASHEET", value: `${inv.maxDcVoltageV} Vdc` },
-            { label: "แรงดันเริ่มทำงาน", source: inv.startupVoltageSource, value: inv.startupVoltageV === null ? "—" : `${inv.startupVoltageV} V` },
-            { label: "ช่วงแรงดัน MPPT", source: "DATASHEET", value: wt.trackers.map((tracker) => `#${tracker.trackerIndex} ${tracker.mpptMinV}–${tracker.mpptMaxV} V`).join(" · ") },
-            { label: "กระแสขาเข้าสูงสุด/MPPT", source: "DATASHEET", value: wt.trackers.map((tracker) => `#${tracker.trackerIndex} ${tracker.maxOperatingCurrentA} A`).join(" · ") },
-            { label: "Isc สูงสุด/MPPT", source: "DATASHEET", value: wt.trackers.map((tracker) => `#${tracker.trackerIndex} ${tracker.maxShortCircuitCurrentA} A`).join(" · ") },
-            { label: "จำนวน MPPT / input สูงสุด", source: "DATASHEET", value: `${inv.trackerCount} MPPT · ${wt.trackers.map((tracker) => `#${tracker.trackerIndex} ${tracker.inputCount}`).join(" · ")}` },
-          ]}
-          title={`${result.equipment.inverter.manufacturer} ${result.equipment.inverter.model}`}
-        />
-        <SpecCard
-          option={pvOption}
-          rows={[
-            { label: "กำลังไฟฟ้าสูงสุดต่อแผง (Pmax)", source: "DATASHEET", value: `${pv.pmaxWp} Wp` },
-            { label: "Open Circuit Voltage (Voc)", source: "DATASHEET", value: `${pv.vocV} V` },
-            { label: "กระแสลัดวงจร (Isc)", source: "DATASHEET", value: `${pv.iscA} A` },
-            { label: "กระแสที่กำลังสูงสุด (Imp)", source: "DATASHEET", value: `${pv.impA} A` },
-            { label: "แรงดันที่กำลังสูงสุด (Vmp)", source: "DATASHEET", value: `${pv.vmpV} V` },
-            { label: "Temp. coefficient of Voc", source: pv.betaVocInputSource, value: pv.betaVocPerC === null ? "—" : `${(pv.betaVocPerC * 100).toFixed(3)} %/°C` },
-            { label: "βVmp (ใช้ตรวจ Vmp ตามอุณหภูมิ)", source: pv.betaVmpInputSource, value: pv.betaVmpPerC === null ? "—" : `${(pv.betaVmpPerC * 100).toFixed(3)} %/°C` },
-            ...(design
-              ? [
-                  { label: design.source === "USER_OVERRIDE" ? "Rear-side design case" : "Approved rear-gain case", source: design.source, value: design.source === "USER_OVERRIDE" ? `${design.rearGainPercent.toFixed(0)}% · ผู้ใช้กรอก` : `${design.rearGainPercent.toFixed(0)}% · Datasheet หน้า ${design.sourcePage}` },
-                  { label: "Pmax / Isc / Imp ที่ใช้ตรวจ", source: design.source, value: `${design.pmaxWp} W · ${design.iscA} A · ${design.impA} A` },
-                ]
-              : []),
-          ]}
-          title={`${result.equipment.pvModule.manufacturer} ${result.equipment.pvModule.model}`}
-        />
-      </div>
-
-      <div className="calc__steps">
-        <Step number={1} title="จำนวนแผงรวมตามกำลัง PV ที่ผู้ผลิตระบุ">
-          {wt.maxModules ? (
-            <div className="formula">
-              <p>
-                {wt.maxModules.basis === "MAX_DC_POWER"
-                  ? "กำลัง PV สูงสุดที่ใช้งานได้ (hard limit)"
-                  : "กำลัง PV สูงสุดที่แนะนำ"} ÷ กำลังแผงที่ใช้ในการออกแบบ
-              </p>
-              <p>
-                {wt.maxModules.limitWp.toLocaleString("en-US")} ÷ {wt.maxModules.modulePowerWp} = {(wt.maxModules.limitWp / wt.maxModules.modulePowerWp).toFixed(1)}
-              </p>
-              <strong>{wt.maxModules.modules} แผง</strong>
-            </div>
-          ) : (
-            <p className="calc__missing">Datasheet ไม่ระบุกำลัง PV สูงสุด จึงคำนวณข้อนี้ไม่ได้</p>
-          )}
-        </Step>
-
-        <Step number={2} title="แรงดันตามอุณหภูมิ">
-          <>
-            {wt.temperature.vmpHotV !== null ? (
-              <div className="formula">
-                <p><b>Vmp ร้อน</b> = Vmp × [1 + (βVmp% ÷ 100) × (T สูงสุด − 25)]</p>
-                <p>{calculationVmpV} × [1 + ({((pv.betaVmpPerC ?? 0) * 100).toFixed(3)} ÷ 100) × ({result.assumptions.tcellMaxC} − 25)]</p>
-                <strong>{wt.temperature.vmpHotV} V</strong>
+      {resultIsCurrent ? (
+        <section className="calc__steps calc__layouts" aria-labelledby="layout-heading">
+          <h2 id="layout-heading">เลือกแบบการต่อ</h2>
+          <Step
+            number={1}
+            title={`รูปแบบการต่อที่เหมาะสม (DC/AC ${MIN_RECOMMENDED_DC_AC_RATIO.toFixed(2)}–${MAX_RECOMMENDED_DC_AC_RATIO.toFixed(2)})`}
+          >
+            {result.candidates.length ? (
+              <div className="layout-list">
+                {result.candidates.map((candidate) => (
+                  <article className="layout-card" key={candidate.id}>
+                    <header>
+                      <strong>
+                        แบบที่ {candidate.rank} · {(candidate.totalDcPowerWp / 1000).toFixed(2)} kWp · {candidate.totalModules} แผง
+                      </strong>
+                      <span>
+                        DC/AC {candidate.designDcAcRatio.toFixed(2)}
+                        {candidate.designTotalDcPowerWp !== candidate.totalDcPowerWp
+                          ? ` · กำลังออกแบบ ${(candidate.designTotalDcPowerWp / 1000).toFixed(2)} kW`
+                          : ""}
+                      </span>
+                    </header>
+                    <ConnectionLayout candidate={candidate} />
+                  </article>
+                ))}
               </div>
             ) : (
-              <p className="calc__missing">ไม่พบ βVmp ที่ตรวจสอบแล้ว จึงยังคำนวณ Vmp ร้อนไม่ได้</p>
-            )}
-            {wt.temperature.vocColdV !== null ? (
-              <div className="formula">
-                <p><b>Voc เย็น</b> = Voc × [1 + (βVoc% ÷ 100) × (T ต่ำสุด − 25)]</p>
-                <p>{calculationVocV} × [1 + ({((pv.betaVocPerC ?? 0) * 100).toFixed(3)} ÷ 100) × ({result.assumptions.tcellMinC} − 25)]</p>
-                <strong>{wt.temperature.vocColdV} V</strong>
-              </div>
-            ) : (
-              <p className="calc__missing">ไม่พบ βVoc ใน Datasheet จึงยังคำนวณ Voc เย็นไม่ได้</p>
-            )}
-            {wt.temperature.vmpColdV !== null ? (
-              <div className="formula">
-                <p><b>Vmp เย็น</b> = Vmp × [1 + (βVmp% ÷ 100) × (T ต่ำสุด − 25)]</p>
-                <p>{calculationVmpV} × [1 + ({((pv.betaVmpPerC ?? 0) * 100).toFixed(3)} ÷ 100) × ({result.assumptions.tcellMinC} − 25)]</p>
-                <strong>{wt.temperature.vmpColdV} V</strong>
-              </div>
-            ) : (
-              <p className="calc__missing">ไม่พบ βVmp ที่ตรวจสอบแล้ว จึงยังคำนวณ Vmp เย็นไม่ได้</p>
-            )}
-          </>
-        </Step>
-
-        <Step number={3} title="จำนวนแผงต่ออนุกรม / สตริง">
-          <div className="tracker-checks">
-              {trackerSeriesGroups.map((trackers) => {
-                const tracker = trackers[0];
-                const range = tracker.seriesRange;
-                const isComplete = range.minModules !== null && range.maxModules !== null;
-                const isValid =
-                  range.minModules !== null &&
-                  range.maxModules !== null &&
-                  range.minModules <= range.maxModules;
-                return (
-                  <section className="tracker-check" key={trackers.map(({ trackerIndex }) => trackerIndex).join("-")}>
-                    <h4>{trackers.map(({ trackerIndex }) => `MPPT ${trackerIndex}`).join(" / ")}</h4>
-                    <div className="formula">
-                      <p><b>มากสุดจาก Voc</b> = Vdc สูงสุด ÷ Voc เย็น</p>
-                      <p>{range.maxModulesByColdVoc === null ? "คำนวณไม่ได้: ไม่พบ βVoc" : `${range.voltageCeilingV} ÷ ${wt.temperature.vocColdV} = ${range.maxModulesByColdVoc}`}</p>
-                      <p><b>มากสุดจาก Vmp</b> = MPPT max ÷ Vmp เย็น</p>
-                      <p>{range.maxModulesByColdVmp === null ? "คำนวณไม่ได้: ไม่พบ βVmp" : `${tracker.mpptMaxV} ÷ ${wt.temperature.vmpColdV} = ${range.maxModulesByColdVmp}`}</p>
-                      <strong>{range.maxModules === null ? "ยังสรุปจำนวนสูงสุดไม่ได้" : `จำนวนแผงต่อสตริง มากสุด ไม่เกิน ${range.maxModules} แผง`}</strong>
-                    </div>
-                    <div className="formula">
-                      <p><b>น้อยสุดจากช่วง MPPT</b> = MPPT min ÷ Vmp ร้อน</p>
-                      <p>{range.minModulesByMppt === null ? "คำนวณไม่ได้: ไม่พบ βVmp" : `${tracker.mpptMinV} ÷ ${wt.temperature.vmpHotV} = ${range.minModulesByMppt}`}</p>
-                      <p><b>น้อยสุดจากแรงดันเริ่มทำงาน</b> = Startup voltage ÷ Vmp ร้อน</p>
-                      <p>{range.minModulesByStartup === null ? "คำนวณไม่ได้: ไม่พบ βVmp หรือ Startup voltage" : `${inv.startupVoltageV} ÷ ${wt.temperature.vmpHotV} = ${range.minModulesByStartup}`}</p>
-                      <strong>{range.minModules === null ? "ยังสรุปจำนวนต่ำสุดไม่ได้" : `จำนวนแผงต่อสตริง น้อยสุด ${range.minModules} แผง`} {isComplete ? <Pass ok={isValid} /> : null}</strong>
-                    </div>
-                    <p className="calc__answer">
-                      {!isComplete
-                        ? `ข้อมูลอุณหภูมิยังไม่ครบ จึงยังไม่สร้างช่วงแนะนำ`
-                        : isValid
-                        ? `${range.minModules}–${range.maxModules} แผงต่อสตริง`
-                        : `ไม่มีจำนวนแผงที่ผ่านทุกขอบเขต`}
-                    </p>
-                  </section>
-                );
-              })}
-            </div>
-        </Step>
-
-        <Step number={4} title="จำนวนสตริงต่อ MPPT">
-          <div className="tracker-checks">
-            {wt.trackers.map((tracker) => {
-              const passingRows = tracker.stringRows.filter((row) => row.pass);
-              const maxPassingStrings = passingRows.at(-1)?.strings ?? 0;
-              return (
-                <section className="tracker-check" key={tracker.trackerIndex}>
-                  <h4>MPPT {tracker.trackerIndex} · {tracker.inputCount} physical input</h4>
-                  <ul className="calc__rows">
-                    {tracker.stringRows.map((row) => (
-                      <li key={row.strings}>
-                        <Pass ok={row.pass} />
-                        <span>
-                          <strong>{row.strings} สตริง:</strong>{" "}
-                          Imp รวม {row.operatingA} A {row.operatingPass ? "≤" : ">"} {tracker.maxOperatingCurrentA} A ·{" "}
-                          Isc รวม {row.shortCircuitA} A {row.shortCircuitPass ? "≤" : ">"} {tracker.maxShortCircuitCurrentA} A
-                        </span>
-                      </li>
-                    ))}
+              <div className="calc__missing">
+                <p>
+                  {result.blockingReasons.length
+                    ? "ระบบไม่สร้างชุดแนะนำจนกว่าข้อมูลสำคัญจะครบและผ่านการตรวจสอบ"
+                    : `ไม่พบรูปแบบการต่อที่ผ่านเงื่อนไขและมี DC/AC อยู่ในช่วง ${MIN_RECOMMENDED_DC_AC_RATIO.toFixed(2)}–${MAX_RECOMMENDED_DC_AC_RATIO.toFixed(2)} ลองเปลี่ยนรุ่นหรือปรับเงื่อนไขด้านล่าง`}
+                </p>
+                {result.blockingReasons.length ? (
+                  <ul>
+                    {result.blockingReasons.map((reason) => <li key={reason}>{reason}</li>)}
                   </ul>
-                  <p className="calc__answer">ต่อได้สูงสุด {maxPassingStrings} สตริงบน MPPT {tracker.trackerIndex}</p>
-                </section>
-              );
-            })}
-          </div>
-        </Step>
-
-        <Step
-          number={5}
-          title={`รูปแบบการต่อที่เหมาะสม (DC/AC ${MIN_RECOMMENDED_DC_AC_RATIO.toFixed(2)}–${MAX_RECOMMENDED_DC_AC_RATIO.toFixed(2)})`}
-        >
-          {result.candidates.length ? (
-            <div className="layout-list">
-              {result.candidates.map((candidate) => (
-                <article className="layout-card" key={candidate.id}>
-                  <header>
-                    <strong>
-                      แบบที่ {candidate.rank} · {(candidate.totalDcPowerWp / 1000).toFixed(2)} kWp · {candidate.totalModules} แผง
-                    </strong>
-                    <span>
-                      DC/AC {candidate.designDcAcRatio.toFixed(2)}
-                      {candidate.designTotalDcPowerWp !== candidate.totalDcPowerWp
-                        ? ` · กำลังออกแบบ ${(candidate.designTotalDcPowerWp / 1000).toFixed(2)} kW`
-                        : ""}
-                    </span>
-                  </header>
-                  <ConnectionLayout candidate={candidate} />
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div className="calc__missing">
-              <p>
-                {result.blockingReasons.length
-                  ? "ระบบไม่สร้างชุดแนะนำจนกว่าข้อมูลสำคัญจะครบและผ่านการตรวจสอบ"
-                  : `ไม่พบรูปแบบการต่อที่ผ่านเงื่อนไขและมี DC/AC อยู่ในช่วง ${MIN_RECOMMENDED_DC_AC_RATIO.toFixed(2)}–${MAX_RECOMMENDED_DC_AC_RATIO.toFixed(2)} ลองเปลี่ยนรุ่นหรือปรับเงื่อนไขด้านล่าง`}
-              </p>
-              {result.blockingReasons.length ? (
-                <ul>
-                  {result.blockingReasons.map((reason) => <li key={reason}>{reason}</li>)}
-                </ul>
-              ) : null}
-            </div>
-          )}
-        </Step>
-
-        <Step number={6} title="ออกแบบการต่อแบบ Custom">
-          <CustomConnectionDesigner key={result.calculationId} result={result} />
-        </Step>
-      </div>
-
-      <details className="calc__advanced">
-        <summary>ปรับเงื่อนไขการคำนวณ</summary>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void calculate();
-          }}
-        >
-          <div className="field-row">
-            <div className="field-group">
-              <label htmlFor="tcell-min">อุณหภูมิเซลล์ต่ำสุด</label>
-              <div className="unit-input">
-                <input id="tcell-min" max={40} min={-60} onChange={(event) => setTcellMinC(event.target.valueAsNumber)} required type="number" value={tcellMinC} />
-                <span>°C</span>
-              </div>
-            </div>
-            <div className="field-group">
-              <label htmlFor="tcell-max">อุณหภูมิเซลล์สูงสุด</label>
-              <div className="unit-input">
-                <input id="tcell-max" max={100} min={25} onChange={(event) => setTcellMaxC(event.target.valueAsNumber)} required type="number" value={tcellMaxC} />
-                <span>°C</span>
-              </div>
-            </div>
-          </div>
-          <div className="field-row">
-            <div className="field-group">
-              <label htmlFor="target-power">กำลัง DC ที่ต้องการ</label>
-              <div className="unit-input">
-                <input id="target-power" max={10000} min={0.1} onChange={(event) => setTargetDcPowerKw(event.target.valueAsNumber)} required step="0.1" type="number" value={targetDcPowerKw} />
-                <span>kWp</span>
-              </div>
-            </div>
-            <div className="field-group">
-              <label htmlFor="current-factor">ตัวคูณ Isc สำหรับออกแบบสาย/OCPD</label>
-              <div className="unit-input">
-                <input id="current-factor" max={2} min={1.25} onChange={(event) => setCurrentSafetyFactor(event.target.valueAsNumber)} required step="0.01" type="number" value={currentSafetyFactor} />
-                <span>×</span>
-              </div>
-            </div>
-          </div>
-          {(inv.maxDcPowerSource !== "DATASHEET" ||
-            inv.startupVoltageSource !== "DATASHEET" ||
-            pv.betaVocInputSource === "MISSING" || pv.betaVocInputSource === "USER_OVERRIDE" ||
-            pv.betaVmpInputSource === "MISSING" || pv.betaVmpInputSource === "USER_OVERRIDE" ||
-            (pv.isBifacial && design?.source !== "DATASHEET")) ? (
-            <section className="override-panel" aria-labelledby="override-heading">
-              <div className="override-panel__heading">
-                <div>
-                  <h3 id="override-heading">ข้อมูลทดแทนเมื่อ Datasheet ไม่ครบ</h3>
-                  <p>ใช้เฉพาะการคำนวณครั้งนี้ ระบบจะติดป้าย “ผู้ใช้กรอก” และไม่แก้ข้อมูลต้นทาง</p>
-                </div>
-                <AlertTriangle aria-hidden="true" size={22} />
-              </div>
-
-              <div className="field-row">
-                {inv.maxDcPowerSource !== "DATASHEET" ? (
-                  <div className="field-group">
-                    <label htmlFor="override-max-dc-power">Max DC power ที่ใช้ตรวจ</label>
-                    <div className="unit-input">
-                      <input id="override-max-dc-power" min={0.1} onChange={(event) => setOverrideMaxDcPowerKw(event.target.value)} required step="0.1" type="number" value={overrideMaxDcPowerKw} />
-                      <span>kWp</span>
-                    </div>
-                  </div>
-                ) : null}
-                {inv.startupVoltageSource !== "DATASHEET" ? (
-                  <div className="field-group">
-                    <label htmlFor="override-startup-voltage">Startup voltage ที่ใช้ตรวจ</label>
-                    <div className="unit-input">
-                      <input id="override-startup-voltage" max={2000} min={1} onChange={(event) => setOverrideStartupVoltageV(event.target.value)} required step="0.1" type="number" value={overrideStartupVoltageV} />
-                      <span>V</span>
-                    </div>
-                  </div>
                 ) : null}
               </div>
+            )}
+          </Step>
 
-              <div className="field-row">
-                {pv.betaVocInputSource === "MISSING" || pv.betaVocInputSource === "USER_OVERRIDE" ? (
-                  <div className="field-group">
-                    <label htmlFor="override-beta-voc">βVoc ที่ใช้ตรวจ</label>
-                    <div className="unit-input">
-                      <input id="override-beta-voc" max={-0.001} min={-5} onChange={(event) => setOverrideBetaVocPercent(event.target.value)} required step="0.001" type="number" value={overrideBetaVocPercent} />
-                      <span>%/°C</span>
-                    </div>
+          <Step number={2} title="ออกแบบการต่อแบบ Custom">
+            <CustomConnectionDesigner key={result.calculationId} result={result} />
+          </Step>
+        </section>
+      ) : null}
+
+      {resultIsCurrent ? (
+        <details className="calc__advanced calc__engineering">
+          <summary>ดูสเปกอุปกรณ์และสูตรการคำนวณ</summary>
+          <div className="calc__engineering-content">
+            <div className="calc__specs">
+              <SpecCard
+                option={inverterOption}
+                rows={[
+                  { label: "กำลังไฟฟ้า AC ขาออก", source: "DATASHEET", value: `${inv.ratedAcKw} kW` },
+                  { label: "กำลัง PV สูงสุดที่แนะนำ", source: inv.maxRecommendedPvWp === null ? "MISSING" : "DATASHEET", value: inv.maxRecommendedPvWp === null ? "—" : `${inv.maxRecommendedPvWp.toLocaleString("en-US")} Wp` },
+                  { label: "กำลัง PV สูงสุดที่ใช้งานได้", source: inv.maxDcPowerSource, value: inv.maxDcPowerWp === null ? "—" : `${inv.maxDcPowerWp.toLocaleString("en-US")} Wp` },
+                  { label: "แรงดันขาเข้าสูงสุด", source: "DATASHEET", value: `${inv.maxDcVoltageV} Vdc` },
+                  { label: "แรงดันเริ่มทำงาน", source: inv.startupVoltageSource, value: inv.startupVoltageV === null ? "—" : `${inv.startupVoltageV} V` },
+                  { label: "ช่วงแรงดัน MPPT", source: "DATASHEET", value: wt.trackers.map((tracker) => `#${tracker.trackerIndex} ${tracker.mpptMinV}–${tracker.mpptMaxV} V`).join(" · ") },
+                  { label: "กระแสขาเข้าสูงสุด/MPPT", source: "DATASHEET", value: wt.trackers.map((tracker) => `#${tracker.trackerIndex} ${tracker.maxOperatingCurrentA} A`).join(" · ") },
+                  { label: "Isc สูงสุด/MPPT", source: "DATASHEET", value: wt.trackers.map((tracker) => `#${tracker.trackerIndex} ${tracker.maxShortCircuitCurrentA} A`).join(" · ") },
+                  { label: "จำนวน MPPT / input สูงสุด", source: "DATASHEET", value: `${inv.trackerCount} MPPT · ${wt.trackers.map((tracker) => `#${tracker.trackerIndex} ${tracker.inputCount}`).join(" · ")}` },
+                ]}
+                title={`${result.equipment.inverter.manufacturer} ${result.equipment.inverter.model}`}
+              />
+              <SpecCard
+                option={pvOption}
+                rows={[
+                  { label: "กำลังไฟฟ้าสูงสุดต่อแผง (Pmax)", source: "DATASHEET", value: `${pv.pmaxWp} Wp` },
+                  { label: "Open Circuit Voltage (Voc)", source: "DATASHEET", value: `${pv.vocV} V` },
+                  { label: "กระแสลัดวงจร (Isc)", source: "DATASHEET", value: `${pv.iscA} A` },
+                  { label: "กระแสที่กำลังสูงสุด (Imp)", source: "DATASHEET", value: `${pv.impA} A` },
+                  { label: "แรงดันที่กำลังสูงสุด (Vmp)", source: "DATASHEET", value: `${pv.vmpV} V` },
+                  { label: "Temp. coefficient of Voc", source: pv.betaVocInputSource, value: pv.betaVocPerC === null ? "—" : `${(pv.betaVocPerC * 100).toFixed(3)} %/°C` },
+                  { label: "βVmp (ใช้ตรวจ Vmp ตามอุณหภูมิ)", source: pv.betaVmpInputSource, value: pv.betaVmpPerC === null ? "—" : `${(pv.betaVmpPerC * 100).toFixed(3)} %/°C` },
+                  ...(design
+                    ? [
+                        { label: design.source === "USER_OVERRIDE" ? "Rear-side design case" : "Approved rear-gain case", source: design.source, value: design.source === "USER_OVERRIDE" ? `${design.rearGainPercent.toFixed(0)}% · ผู้ใช้กรอก` : `${design.rearGainPercent.toFixed(0)}% · Datasheet หน้า ${design.sourcePage}` },
+                        { label: "Pmax / Isc / Imp ที่ใช้ตรวจ", source: design.source, value: `${design.pmaxWp} W · ${design.iscA} A · ${design.impA} A` },
+                      ]
+                    : []),
+                ]}
+                title={`${result.equipment.pvModule.manufacturer} ${result.equipment.pvModule.model}`}
+              />
+            </div>
+
+            <div className="calc__steps">
+              <Step number={1} title="จำนวนแผงรวมตามกำลัง PV ที่ผู้ผลิตระบุ">
+                {wt.maxModules ? (
+                  <div className="formula">
+                    <p>
+                      {wt.maxModules.basis === "MAX_DC_POWER"
+                        ? "กำลัง PV สูงสุดที่ใช้งานได้ (hard limit)"
+                        : "กำลัง PV สูงสุดที่แนะนำ"} ÷ กำลังแผงที่ใช้ในการออกแบบ
+                    </p>
+                    <p>
+                      {wt.maxModules.limitWp.toLocaleString("en-US")} ÷ {wt.maxModules.modulePowerWp} = {(wt.maxModules.limitWp / wt.maxModules.modulePowerWp).toFixed(1)}
+                    </p>
+                    <strong>{wt.maxModules.modules} แผง</strong>
                   </div>
-                ) : null}
-                {pv.betaVmpInputSource === "MISSING" || pv.betaVmpInputSource === "USER_OVERRIDE" ? (
-                  <div className="field-group">
-                    <label htmlFor="override-beta-vmp">βVmp ที่ใช้ตรวจ</label>
-                    <div className="unit-input">
-                      <input id="override-beta-vmp" max={-0.001} min={-5} onChange={(event) => setOverrideBetaVmpPercent(event.target.value)} required step="0.001" type="number" value={overrideBetaVmpPercent} />
-                      <span>%/°C</span>
+                ) : (
+                  <p className="calc__missing">Datasheet ไม่ระบุกำลัง PV สูงสุด จึงคำนวณข้อนี้ไม่ได้</p>
+                )}
+              </Step>
+
+              <Step number={2} title="แรงดันตามอุณหภูมิ">
+                <>
+                  {wt.temperature.vmpHotV !== null ? (
+                    <div className="formula">
+                      <p><b>Vmp ร้อน</b> = Vmp × [1 + (βVmp% ÷ 100) × (T สูงสุด − 25)]</p>
+                      <p>{calculationVmpV} × [1 + ({((pv.betaVmpPerC ?? 0) * 100).toFixed(3)} ÷ 100) × ({result.assumptions.tcellMaxC} − 25)]</p>
+                      <strong>{wt.temperature.vmpHotV} V</strong>
                     </div>
-                  </div>
-                ) : null}
-              </div>
+                  ) : (
+                    <p className="calc__missing">ไม่พบ βVmp ที่ตรวจสอบแล้ว จึงยังคำนวณ Vmp ร้อนไม่ได้</p>
+                  )}
+                  {wt.temperature.vocColdV !== null ? (
+                    <div className="formula">
+                      <p><b>Voc เย็น</b> = Voc × [1 + (βVoc% ÷ 100) × (T ต่ำสุด − 25)]</p>
+                      <p>{calculationVocV} × [1 + ({((pv.betaVocPerC ?? 0) * 100).toFixed(3)} ÷ 100) × ({result.assumptions.tcellMinC} − 25)]</p>
+                      <strong>{wt.temperature.vocColdV} V</strong>
+                    </div>
+                  ) : (
+                    <p className="calc__missing">ไม่พบ βVoc ใน Datasheet จึงยังคำนวณ Voc เย็นไม่ได้</p>
+                  )}
+                  {wt.temperature.vmpColdV !== null ? (
+                    <div className="formula">
+                      <p><b>Vmp เย็น</b> = Vmp × [1 + (βVmp% ÷ 100) × (T ต่ำสุด − 25)]</p>
+                      <p>{calculationVmpV} × [1 + ({((pv.betaVmpPerC ?? 0) * 100).toFixed(3)} ÷ 100) × ({result.assumptions.tcellMinC} − 25)]</p>
+                      <strong>{wt.temperature.vmpColdV} V</strong>
+                    </div>
+                  ) : (
+                    <p className="calc__missing">ไม่พบ βVmp ที่ตรวจสอบแล้ว จึงยังคำนวณ Vmp เย็นไม่ได้</p>
+                  )}
+                </>
+              </Step>
 
-              {pv.isBifacial && design?.source !== "DATASHEET" ? (
-                <fieldset className="bifacial-override">
-                  <legend>วิธีคิดแผง Bifacial</legend>
-                  <p>ค่าเริ่มต้นใช้ Front-side only ตาม System override หากมีเอกสารออกแบบที่ตรวจสอบได้จึงค่อยแทนด้วย Rear-side design case</p>
-                  <label className="override-choice">
-                    <input checked={bifacialMode === ""} name="bifacial-mode" onChange={() => setBifacialMode("")} type="radio" />
-                    <span><strong>System override · Front-side only</strong><small>ค่าเริ่มต้น ใช้ Pmax, Voc, Vmp, Isc และ Imp หน้าแผง โดยไม่รวมผลจากด้านหลัง</small></span>
-                  </label>
-                  <label className="override-choice">
-                    <input checked={bifacialMode === "USER_DESIGN_CASE"} name="bifacial-mode" onChange={() => setBifacialMode("USER_DESIGN_CASE")} type="radio" />
-                    <span><strong>กรอก Rear-side design case</strong><small>ใช้ค่าจากเอกสารออกแบบหรือ Manufacturer gain table ที่ผู้ใช้รับผิดชอบ</small></span>
-                  </label>
-
-                  {bifacialMode === "USER_DESIGN_CASE" ? (
-                    <div className="bifacial-override__values">
-                      {[
-                        ["rear-gain", "Rear gain", rearGainPercent, setRearGainPercent, "%", 0.1, 100],
-                        ["rear-pmax", "Pmax design", rearPmaxWp, setRearPmaxWp, "W", 1, 10000],
-                        ["rear-voc", "Voc design", rearVocV, setRearVocV, "V", 0.01, 2000],
-                        ["rear-vmp", "Vmp design", rearVmpV, setRearVmpV, "V", 0.01, 2000],
-                        ["rear-isc", "Isc design", rearIscA, setRearIscA, "A", 0.01, 100],
-                        ["rear-imp", "Imp design", rearImpA, setRearImpA, "A", 0.01, 100],
-                      ].map(([id, label, value, setter, unit, step, max]) => (
-                        <div className="field-group" key={String(id)}>
-                          <label htmlFor={String(id)}>{String(label)}</label>
-                          <div className="unit-input">
-                            <input id={String(id)} max={Number(max)} min={Number(step)} onChange={(event) => (setter as (next: string) => void)(event.target.value)} required step={Number(step)} type="number" value={String(value)} />
-                            <span>{String(unit)}</span>
+              <Step number={3} title="จำนวนแผงต่ออนุกรม / สตริง">
+                <div className="tracker-checks">
+                    {trackerSeriesGroups.map((trackers) => {
+                      const tracker = trackers[0];
+                      const range = tracker.seriesRange;
+                      const isComplete = range.minModules !== null && range.maxModules !== null;
+                      const isValid =
+                        range.minModules !== null &&
+                        range.maxModules !== null &&
+                        range.minModules <= range.maxModules;
+                      return (
+                        <section className="tracker-check" key={trackers.map(({ trackerIndex }) => trackerIndex).join("-")}>
+                          <h4>{trackers.map(({ trackerIndex }) => `MPPT ${trackerIndex}`).join(" / ")}</h4>
+                          <div className="formula">
+                            <p><b>มากสุดจาก Voc</b> = Vdc สูงสุด ÷ Voc เย็น</p>
+                            <p>{range.maxModulesByColdVoc === null ? "คำนวณไม่ได้: ไม่พบ βVoc" : `${range.voltageCeilingV} ÷ ${wt.temperature.vocColdV} = ${range.maxModulesByColdVoc}`}</p>
+                            <p><b>มากสุดจาก Vmp</b> = MPPT max ÷ Vmp เย็น</p>
+                            <p>{range.maxModulesByColdVmp === null ? "คำนวณไม่ได้: ไม่พบ βVmp" : `${tracker.mpptMaxV} ÷ ${wt.temperature.vmpColdV} = ${range.maxModulesByColdVmp}`}</p>
+                            <strong>{range.maxModules === null ? "ยังสรุปจำนวนสูงสุดไม่ได้" : `จำนวนแผงต่อสตริง มากสุด ไม่เกิน ${range.maxModules} แผง`}</strong>
                           </div>
-                        </div>
-                      ))}
+                          <div className="formula">
+                            <p><b>น้อยสุดจากช่วง MPPT</b> = MPPT min ÷ Vmp ร้อน</p>
+                            <p>{range.minModulesByMppt === null ? "คำนวณไม่ได้: ไม่พบ βVmp" : `${tracker.mpptMinV} ÷ ${wt.temperature.vmpHotV} = ${range.minModulesByMppt}`}</p>
+                            <p><b>น้อยสุดจากแรงดันเริ่มทำงาน</b> = Startup voltage ÷ Vmp ร้อน</p>
+                            <p>{range.minModulesByStartup === null ? "คำนวณไม่ได้: ไม่พบ βVmp หรือ Startup voltage" : `${inv.startupVoltageV} ÷ ${wt.temperature.vmpHotV} = ${range.minModulesByStartup}`}</p>
+                            <strong>{range.minModules === null ? "ยังสรุปจำนวนต่ำสุดไม่ได้" : `จำนวนแผงต่อสตริง น้อยสุด ${range.minModules} แผง`} {isComplete ? <Pass ok={isValid} /> : null}</strong>
+                          </div>
+                          <p className="calc__answer">
+                            {!isComplete
+                              ? `ข้อมูลอุณหภูมิยังไม่ครบ จึงยังไม่สร้างช่วงแนะนำ`
+                              : isValid
+                              ? `${range.minModules}–${range.maxModules} แผงต่อสตริง`
+                              : `ไม่มีจำนวนแผงที่ผ่านทุกขอบเขต`}
+                          </p>
+                        </section>
+                      );
+                    })}
+                  </div>
+              </Step>
+
+              <Step number={4} title="จำนวนสตริงต่อ MPPT">
+                <div className="tracker-checks">
+                  {wt.trackers.map((tracker) => {
+                    const passingRows = tracker.stringRows.filter((row) => row.pass);
+                    const maxPassingStrings = passingRows.at(-1)?.strings ?? 0;
+                    return (
+                      <section className="tracker-check" key={tracker.trackerIndex}>
+                        <h4>MPPT {tracker.trackerIndex} · {tracker.inputCount} physical input</h4>
+                        <ul className="calc__rows">
+                          {tracker.stringRows.map((row) => (
+                            <li key={row.strings}>
+                              <Pass ok={row.pass} />
+                              <span>
+                                <strong>{row.strings} สตริง:</strong>{" "}
+                                Imp รวม {row.operatingA} A {row.operatingPass ? "≤" : ">"} {tracker.maxOperatingCurrentA} A ·{" "}
+                                Isc รวม {row.shortCircuitA} A {row.shortCircuitPass ? "≤" : ">"} {tracker.maxShortCircuitCurrentA} A
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="calc__answer">ต่อได้สูงสุด {maxPassingStrings} สตริงบน MPPT {tracker.trackerIndex}</p>
+                      </section>
+                    );
+                  })}
+                </div>
+              </Step>
+
+            </div>
+          </div>
+        </details>
+      ) : null}
+
+      {resultMatchesSelection ? (
+        <details className="calc__advanced">
+          <summary>ปรับเงื่อนไขการคำนวณ</summary>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void calculate();
+            }}
+          >
+            <div className="field-row">
+              <div className="field-group">
+                <label htmlFor="tcell-min">อุณหภูมิเซลล์ต่ำสุด</label>
+                <div className="unit-input">
+                  <input id="tcell-min" max={40} min={-60} onChange={(event) => setTcellMinC(event.target.valueAsNumber)} required type="number" value={tcellMinC} />
+                  <span>°C</span>
+                </div>
+              </div>
+              <div className="field-group">
+                <label htmlFor="tcell-max">อุณหภูมิเซลล์สูงสุด</label>
+                <div className="unit-input">
+                  <input id="tcell-max" max={100} min={25} onChange={(event) => setTcellMaxC(event.target.valueAsNumber)} required type="number" value={tcellMaxC} />
+                  <span>°C</span>
+                </div>
+              </div>
+            </div>
+            <div className="field-row">
+              <div className="field-group">
+                <label htmlFor="target-power">กำลัง DC ที่ต้องการ</label>
+                <div className="unit-input">
+                  <input id="target-power" max={10000} min={0.1} onChange={(event) => setTargetDcPowerKw(event.target.valueAsNumber)} required step="0.1" type="number" value={targetDcPowerKw} />
+                  <span>kWp</span>
+                </div>
+              </div>
+              <div className="field-group">
+                <label htmlFor="current-factor">ตัวคูณ Isc สำหรับออกแบบสาย/OCPD</label>
+                <div className="unit-input">
+                  <input id="current-factor" max={2} min={1.25} onChange={(event) => setCurrentSafetyFactor(event.target.valueAsNumber)} required step="0.01" type="number" value={currentSafetyFactor} />
+                  <span>×</span>
+                </div>
+              </div>
+            </div>
+            {(inv.maxDcPowerSource !== "DATASHEET" ||
+              inv.startupVoltageSource !== "DATASHEET" ||
+              pv.betaVocInputSource === "MISSING" || pv.betaVocInputSource === "USER_OVERRIDE" ||
+              pv.betaVmpInputSource === "MISSING" || pv.betaVmpInputSource === "USER_OVERRIDE" ||
+              (pv.isBifacial && design?.source !== "DATASHEET")) ? (
+              <section className="override-panel" aria-labelledby="override-heading">
+                <div className="override-panel__heading">
+                  <div>
+                    <h3 id="override-heading">ข้อมูลทดแทนเมื่อ Datasheet ไม่ครบ</h3>
+                    <p>ใช้เฉพาะการคำนวณครั้งนี้ ระบบจะติดป้าย “ผู้ใช้กรอก” และไม่แก้ข้อมูลต้นทาง</p>
+                  </div>
+                  <AlertTriangle aria-hidden="true" size={22} />
+                </div>
+
+                <div className="field-row">
+                  {inv.maxDcPowerSource !== "DATASHEET" ? (
+                    <div className="field-group">
+                      <label htmlFor="override-max-dc-power">Max DC power ที่ใช้ตรวจ</label>
+                      <div className="unit-input">
+                        <input id="override-max-dc-power" min={0.1} onChange={(event) => setOverrideMaxDcPowerKw(event.target.value)} required step="0.1" type="number" value={overrideMaxDcPowerKw} />
+                        <span>kWp</span>
+                      </div>
                     </div>
                   ) : null}
-                </fieldset>
-              ) : null}
-            </section>
-          ) : null}
-          <button className="button button--ink" disabled={isLoading} type="submit">
-            คำนวณใหม่
-          </button>
-        </form>
-      </details>
+                  {inv.startupVoltageSource !== "DATASHEET" ? (
+                    <div className="field-group">
+                      <label htmlFor="override-startup-voltage">Startup voltage ที่ใช้ตรวจ</label>
+                      <div className="unit-input">
+                        <input id="override-startup-voltage" max={2000} min={1} onChange={(event) => setOverrideStartupVoltageV(event.target.value)} required step="0.1" type="number" value={overrideStartupVoltageV} />
+                        <span>V</span>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
 
-      {bestCandidate ? (
+                <div className="field-row">
+                  {pv.betaVocInputSource === "MISSING" || pv.betaVocInputSource === "USER_OVERRIDE" ? (
+                    <div className="field-group">
+                      <label htmlFor="override-beta-voc">βVoc ที่ใช้ตรวจ</label>
+                      <div className="unit-input">
+                        <input id="override-beta-voc" max={-0.001} min={-5} onChange={(event) => setOverrideBetaVocPercent(event.target.value)} required step="0.001" type="number" value={overrideBetaVocPercent} />
+                        <span>%/°C</span>
+                      </div>
+                    </div>
+                  ) : null}
+                  {pv.betaVmpInputSource === "MISSING" || pv.betaVmpInputSource === "USER_OVERRIDE" ? (
+                    <div className="field-group">
+                      <label htmlFor="override-beta-vmp">βVmp ที่ใช้ตรวจ</label>
+                      <div className="unit-input">
+                        <input id="override-beta-vmp" max={-0.001} min={-5} onChange={(event) => setOverrideBetaVmpPercent(event.target.value)} required step="0.001" type="number" value={overrideBetaVmpPercent} />
+                        <span>%/°C</span>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                {pv.isBifacial && design?.source !== "DATASHEET" ? (
+                  <fieldset className="bifacial-override">
+                    <legend>วิธีคิดแผง Bifacial</legend>
+                    <p>ค่าเริ่มต้นใช้ Front-side only ตาม System override หากมีเอกสารออกแบบที่ตรวจสอบได้จึงค่อยแทนด้วย Rear-side design case</p>
+                    <label className="override-choice">
+                      <input checked={bifacialMode === ""} name="bifacial-mode" onChange={() => setBifacialMode("")} type="radio" />
+                      <span><strong>System override · Front-side only</strong><small>ค่าเริ่มต้น ใช้ Pmax, Voc, Vmp, Isc และ Imp หน้าแผง โดยไม่รวมผลจากด้านหลัง</small></span>
+                    </label>
+                    <label className="override-choice">
+                      <input checked={bifacialMode === "USER_DESIGN_CASE"} name="bifacial-mode" onChange={() => setBifacialMode("USER_DESIGN_CASE")} type="radio" />
+                      <span><strong>กรอก Rear-side design case</strong><small>ใช้ค่าจากเอกสารออกแบบหรือ Manufacturer gain table ที่ผู้ใช้รับผิดชอบ</small></span>
+                    </label>
+
+                    {bifacialMode === "USER_DESIGN_CASE" ? (
+                      <div className="bifacial-override__values">
+                        {[
+                          ["rear-gain", "Rear gain", rearGainPercent, setRearGainPercent, "%", 0.1, 100],
+                          ["rear-pmax", "Pmax design", rearPmaxWp, setRearPmaxWp, "W", 1, 10000],
+                          ["rear-voc", "Voc design", rearVocV, setRearVocV, "V", 0.01, 2000],
+                          ["rear-vmp", "Vmp design", rearVmpV, setRearVmpV, "V", 0.01, 2000],
+                          ["rear-isc", "Isc design", rearIscA, setRearIscA, "A", 0.01, 100],
+                          ["rear-imp", "Imp design", rearImpA, setRearImpA, "A", 0.01, 100],
+                        ].map(([id, label, value, setter, unit, step, max]) => (
+                          <div className="field-group" key={String(id)}>
+                            <label htmlFor={String(id)}>{String(label)}</label>
+                            <div className="unit-input">
+                              <input id={String(id)} max={Number(max)} min={Number(step)} onChange={(event) => (setter as (next: string) => void)(event.target.value)} required step={Number(step)} type="number" value={String(value)} />
+                              <span>{String(unit)}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </fieldset>
+                ) : null}
+              </section>
+            ) : null}
+            <button className="button button--ink" disabled={isLoading} type="submit">
+              คำนวณใหม่
+            </button>
+          </form>
+        </details>
+      ) : null}
+
+      {resultIsCurrent && bestCandidate ? (
         <details className="calc__advanced">
           <summary>ดูรายละเอียดรายข้อ (สำหรับวิศวกร)</summary>
           <ul className="calc__rows calc__rows--findings">
@@ -917,25 +939,27 @@ export function CheckerWorkspace({
         </details>
       ) : null}
 
-      <section className={`line-cta${canOrder ? "" : " line-cta--blocked"}`} id="order">
-        <div>
-          <p className="eyebrow">{canOrder ? "ขั้นตอนถัดไป" : "ต้องตรวจข้อมูลก่อน"}</p>
-          <h2>{canOrder ? "ส่งชุดนี้ให้ทีมวิศวกรตรวจทาน" : "ยังไม่เปิดการสั่งซื้อชุดนี้"}</h2>
-          <p>
-            {canOrder
-              ? hasUserOverrides
-                ? "ผลผ่านกฎเบื้องต้นโดยมีค่าที่ผู้ใช้กรอก ทีมงานต้องตรวจเอกสารอ้างอิงและยืนยันค่าทดแทนก่อนเสนอราคา"
-                : "ผลผ่านกฎเบื้องต้นจากข้อมูลที่ verified แล้ว ทีมงานจะตรวจแบบและ Datasheet ซ้ำก่อนเสนอราคา"
-              : "กรุณาแก้ข้อมูลที่ระบบแจ้งให้ครบก่อน ระบบจะไม่ใช้ผลที่ยังไม่ยืนยันเพื่อสั่งซื้อ"}
-          </p>
-        </div>
-        {lineOaUrl && canOrder ? (
-          <a className="button button--sun" href={lineOaUrl} rel="noopener noreferrer" target="_blank">
-            ส่งให้ทีมวิศวกรตรวจทาน
-            <ChevronRight size={18} aria-hidden="true" />
-          </a>
-        ) : null}
-      </section>
+      {resultIsCurrent ? (
+        <section className={`line-cta${canOrder ? "" : " line-cta--blocked"}`} id="order">
+          <div>
+            <p className="eyebrow">{canOrder ? "ขั้นตอนถัดไป" : "ต้องตรวจข้อมูลก่อน"}</p>
+            <h2>{canOrder ? "ส่งชุดนี้ให้ทีมวิศวกรตรวจทาน" : "ยังไม่เปิดการสั่งซื้อชุดนี้"}</h2>
+            <p>
+              {canOrder
+                ? hasUserOverrides
+                  ? "ผลผ่านกฎเบื้องต้นโดยมีค่าที่ผู้ใช้กรอก ทีมงานต้องตรวจเอกสารอ้างอิงและยืนยันค่าทดแทนก่อนเสนอราคา"
+                  : "ผลผ่านกฎเบื้องต้นจากข้อมูลที่ verified แล้ว ทีมงานจะตรวจแบบและ Datasheet ซ้ำก่อนเสนอราคา"
+                : "กรุณาแก้ข้อมูลที่ระบบแจ้งให้ครบก่อน ระบบจะไม่ใช้ผลที่ยังไม่ยืนยันเพื่อสั่งซื้อ"}
+            </p>
+          </div>
+          {lineOaUrl && canOrder ? (
+            <a className="button button--sun" href={lineOaUrl} rel="noopener noreferrer" target="_blank">
+              ส่งให้ทีมวิศวกรตรวจทาน
+              <ChevronRight size={18} aria-hidden="true" />
+            </a>
+          ) : null}
+        </section>
+      ) : <div id="order" />}
 
       <p className="calc__disclaimer">
         ผลคำนวณเบื้องต้นสำหรับฝั่ง DC เท่านั้น ไม่ใช่แบบรับรองวิศวกรรม ควรให้วิศวกรและคู่มือผู้ผลิตตรวจทานก่อนติดตั้ง
