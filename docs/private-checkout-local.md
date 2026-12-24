@@ -14,4 +14,4 @@ CR-04 production-grade draft persistence, server-side revalidation/ownership, un
 
 ## Verification
 
-Synthetic verified-fixture tests only; demo catalog remains unverified and cannot order. Test evidence to be appended after local checks. No production or Vercel checks requiring deployment.
+Synthetic verified-fixture tests only; demo catalog remains unverified and cannot order. Verified on 2026-12-24 against implementation commit `1d05f0b5e268ed9e72028c46a57221b2ff6c32b2`: `npm test` 142/142 (20 files), lint and typecheck PASS, Next production build PASS. Local Chromium Playwright production-readiness + private-checkout suites 13/13 PASS (390/768/1440 widths, no overflow, keyboard focus restoration, quantity bounds, repeated mock ID, stale/invalid custom blocking). Verified-catalog results were synthetic fixture responses intercepted in the browser; no live catalog or order API was contacted. Temporary browser executable and Playwright override stayed out of Git. No production or Vercel checks requiring deployment.
