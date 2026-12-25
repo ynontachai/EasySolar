@@ -1,6 +1,6 @@
 // Isolated PGlite validation; no network/database URL or Supabase credentials.
 // Copy this file into a scratch dir with @electric-sql/pglite@0.6.4 installed.
-// node price-list-foundation.test.mjs /absolute/path/to/EasySolar
+// node price-list-foundation.check.mjs /absolute/path/to/EasySolar
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
