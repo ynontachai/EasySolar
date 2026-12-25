@@ -6,6 +6,7 @@ export default defineConfig([
   ...nextVitals,
   ...nextTypescript,
   globalIgnores([
+    ".agents/skills/**",
     ".next/**",
     "out/**",
     "build/**",
