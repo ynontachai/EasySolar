@@ -3,11 +3,12 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { CircleOff, SlidersHorizontal } from "lucide-react";
 import { SpecActivationButton } from "@/components/spec-activation-button";
-import { requireAdminPage } from "@/lib/server/admin-auth";
+import { isSuperAdmin, requireAdminPage } from "@/lib/server/admin-auth";
 import {
   listCatalogSpecs,
   type CatalogSpecRow,
 } from "@/lib/server/catalog-admin-repository";
+import { listPublishedDatasheetThumbnails } from "@/lib/server/datasheet-thumbnail-repository";
 import { updateSpecActivationAction } from "./actions";
 
 export const metadata: Metadata = { title: "Spec Management" };
@@ -46,10 +47,11 @@ export default async function AdminSpecsPage({
   searchParams: Promise<{ category?: string; result?: string }>;
 }) {
   await connection();
-  await requireAdminPage(["reviewer", "super_admin"]);
+  const principal = await requireAdminPage(["reviewer", "super_admin"]);
   const params = await searchParams;
   const category: Category = params.category === "pv_module" ? "pv_module" : "inverter";
   const rows = await listCatalogSpecs(category);
+  const thumbnails = isSuperAdmin(principal) ? await listPublishedDatasheetThumbnails(rows.map((row) => row.revisionId)) : null;
   const groups = groupByManufacturer(rows);
   const activeCount = rows.filter((row) => row.brandActive && row.modelActive).length;
 
@@ -160,6 +162,11 @@ export default async function AdminSpecsPage({
                                 <input name="targetType" type="hidden" value="model" />
                                 <SpecActivationButton active={row.modelActive} scope="model" />
                               </form>
+                              {thumbnails && (
+                                <Link className="admin-spec-thumbnail-link" href={`/admin/equipment/${row.revisionId}/spec#revision-thumbnail-heading`}>
+                                  {thumbnails.has(row.revisionId) ? "ดูรูปที่อนุมัติ" : "ตรวจรูปจาก Datasheet"}
+                                </Link>
+                              )}
                             </td>
                           </tr>
                         );

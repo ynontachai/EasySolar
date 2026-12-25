@@ -2,11 +2,13 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, Folder, FolderOpen, Search } from "lucide-react";
+import { ProductThumbnail } from "@/components/product-thumbnail";
 
 export interface ThemeSelectOption {
   description?: string;
   label: string;
   path?: string[];
+  imageUrl?: string | null;
   treeDescription?: string;
   value: string;
 }
@@ -195,11 +197,14 @@ export function ThemeSelect({
         role={isTreeOption ? "treeitem" : "option"}
         type="button"
       >
-        <span>
-          <strong>{option.label}</strong>
-          {(isTreeOption ? option.treeDescription : option.description) ? (
-            <small>{isTreeOption ? option.treeDescription : option.description}</small>
-          ) : null}
+        <span className="theme-select__equipment">
+          {option.imageUrl !== undefined ? <ProductThumbnail src={option.imageUrl} /> : null}
+          <span>
+            <strong>{option.label}</strong>
+            {(isTreeOption ? option.treeDescription : option.description) ? (
+              <small>{isTreeOption ? option.treeDescription : option.description}</small>
+            ) : null}
+          </span>
         </span>
         {option.value === value ? <Check aria-hidden="true" size={17} /> : null}
       </button>
@@ -263,14 +268,17 @@ export function ThemeSelect({
         role="combobox"
         type="button"
       >
-        {showSelectedDescription && selectedOption?.description ? (
-          <span className="theme-select__value">
-            <strong>{selectedOption.label}</strong>
-            <small>{selectedOption.description}</small>
-          </span>
-        ) : (
-          <span>{selectedOption?.label ?? placeholder}</span>
-        )}
+        <span className="theme-select__equipment">
+          {selectedOption?.imageUrl !== undefined ? <ProductThumbnail src={selectedOption.imageUrl} /> : null}
+          {showSelectedDescription && selectedOption?.description ? (
+            <span className="theme-select__value">
+              <strong>{selectedOption.label}</strong>
+              <small>{selectedOption.description}</small>
+            </span>
+          ) : (
+            <span>{selectedOption?.label ?? placeholder}</span>
+          )}
+        </span>
         <ChevronDown aria-hidden="true" size={19} />
       </button>
       {isOpen ? (

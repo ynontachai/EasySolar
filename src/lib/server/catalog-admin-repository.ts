@@ -52,6 +52,7 @@ export interface CatalogSpecRow {
   manufacturerId: string;
   modelActive: boolean;
   modelId: string;
+  revisionId: string;
   revisionLabel: string;
   specSummary: string;
   updatedAt: Date;
@@ -102,6 +103,7 @@ export async function listCatalogSpecs(
     modelId: string;
     pmaxWp: string | null;
     ratedAcKw: string | null;
+    revisionId: string;
     revisionLabel: string;
     updatedAt: Date;
     vocV: string | null;
@@ -115,6 +117,7 @@ export async function listCatalogSpecs(
       product_model.is_active AS "modelActive",
       product_model.id::text AS "modelId",
       product_model.updated_at AS "updatedAt",
+      current_revision.id::text AS "revisionId",
       current_revision.revision_label AS "revisionLabel",
       pv_module_spec.pmax_wp::text AS "pmaxWp",
       pv_module_spec.voc_v::text AS "vocV",
@@ -149,6 +152,7 @@ export async function listCatalogSpecs(
     manufacturerId: row.manufacturerId,
     modelActive: row.modelActive,
     modelId: row.modelId,
+    revisionId: row.revisionId,
     revisionLabel: row.revisionLabel,
     specSummary:
       row.category === "pv_module"

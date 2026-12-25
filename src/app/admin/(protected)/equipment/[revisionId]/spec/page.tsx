@@ -5,12 +5,14 @@ import { connection } from "next/server";
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { z } from "zod";
 import { RevisionSpecForm } from "@/components/revision-spec-form";
+import { RevisionThumbnailReview } from "@/components/revision-thumbnail-review";
 import {
   canPerform,
   revisionStateLabels,
   type ReviewRole,
 } from "@/domain/catalog/review-workflow";
-import { requireAdminPage } from "@/lib/server/admin-auth";
+import { isSuperAdmin, requireAdminPage } from "@/lib/server/admin-auth";
+import { listRevisionThumbnailReviews } from "@/lib/server/datasheet-thumbnail-repository";
 import { isDatabaseConfigured } from "@/lib/server/db";
 import { getRevisionSpecTarget } from "@/lib/server/review-repository";
 
@@ -32,6 +34,7 @@ export default async function AdminRevisionSpecPage({
 
   const roles = principal.roles.map((role) => role.code as ReviewRole);
   const canEnter = canPerform("enter_spec", target.state, roles);
+  const thumbnails = isSuperAdmin(principal) ? await listRevisionThumbnailReviews(principal, revisionId) : null;
 
   return (
     <main className="admin-page">
@@ -50,6 +53,7 @@ export default async function AdminRevisionSpecPage({
         <span className="admin-status">{revisionStateLabels[target.state]}</span>
       </div>
 
+      {thumbnails && <RevisionThumbnailReview items={thumbnails} revisionId={revisionId} />}
       {canEnter ? (
         <RevisionSpecForm target={target} />
       ) : (

@@ -8,6 +8,7 @@
 //   <name>.pdf
 //   <name>.easysolar.json            extraction JSON (template v1.1)
 //   <name>.supplement.json           optional, inverter only: { "<exact_model>": { phaseCount, ... } }
+//   <name>.thumbnail.json            optional product-image proposals keyed by exact model
 //
 // Usage:
 //   node --env-file=.env.local scripts/datasheet-import.mjs assess <dir> [--revision-label V1]
@@ -20,6 +21,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { createServerClient } from "@supabase/ssr";
+import { renderDatasheetThumbnail, validateThumbnailCandidate } from "./lib/datasheet-thumbnail.mjs";
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -79,9 +81,10 @@ async function login() {
 let cookieHeader = "";
 
 async function api(route, body) {
+  const multipart = body instanceof FormData;
   const response = await fetch(`${baseUrl}${route}`, {
-    body: JSON.stringify(body ?? {}),
-    headers: { "content-type": "application/json", cookie: cookieHeader },
+    body: multipart ? body : JSON.stringify(body ?? {}),
+    headers: multipart ? { cookie: cookieHeader } : { "content-type": "application/json", cookie: cookieHeader },
     method: "POST",
   });
   const text = await response.text();
@@ -128,7 +131,24 @@ async function loadSets() {
     }
     const pdfBytes = await readFile(path.join(directory, file));
     const sha256Hex = createHash("sha256").update(pdfBytes).digest("hex");
-    sets.push({ extraction, file, sha256Hex, supplements });
+    const thumbnails = new Map();
+    const thumbnailFile = files.find((name) => name === `${stem}.thumbnail.json`);
+    if (thumbnailFile) {
+      try {
+        const entries = JSON.parse(await readFile(path.join(directory, thumbnailFile), "utf8"));
+        for (const [model, candidate] of Object.entries(entries)) {
+          if (!extraction.models.some((entry) => entry.exact_model === model)) throw new Error(`Unknown exact model: ${model}`);
+          if (candidate === null) continue;
+          const meta = validateThumbnailCandidate(candidate);
+          if (meta.page > extraction.source_document.page_count) throw new Error(`Page outside source PDF: ${model}`);
+          thumbnails.set(model, { meta, bytes: await renderDatasheetThumbnail(path.resolve(directory, file), meta) });
+        }
+      } catch (error) {
+        thumbnails.clear();
+        problems.push(`${thumbnailFile}: ${error.message}`);
+      }
+    }
+    sets.push({ extraction, file, sha256Hex, supplements, thumbnails });
   }
   return { problems, sets };
 }
@@ -189,6 +209,8 @@ async function main() {
       console.log(
         row([plan.file, assessment.exactModel, preflight?.status ?? "?", assessment.hesitation, decision, assessment.reasons.join("; ") || "-"]),
       );
+      const image = plan.thumbnails.get(assessment.exactModel);
+      console.log(image ? `  thumbnail: page ${image.meta.page} · ${image.meta.confidence} · pending review` : "  thumbnail: unavailable");
     }
   }
   console.log(
@@ -233,6 +255,20 @@ async function main() {
     console.log(`OK   ${plan.file}: ${intent.revisions.length} Draft, ${finalized.message}`);
 
     for (const revision of intent.revisions) {
+      const image = plan.thumbnails.get(revision.exactModel);
+      if (image) {
+        const form = new FormData();
+        form.set("source", JSON.stringify({
+          ...image.meta, revisionId: revision.revisionId, sourceSha256: sha256Hex, method: "ai_crop",
+        }));
+        form.set("image", new Blob([image.bytes], { type: "image/webp" }), "datasheet-thumbnail.webp");
+        try {
+          const proposed = await api("/api/v1/admin/datasheet-thumbnails", form);
+          console.log(`     thumbnail waiting for review ${revision.exactModel}: ${proposed.previewPath}`);
+        } catch (error) {
+          console.warn(`     thumbnail ${revision.exactModel}: ${error.code} ${error.message}`);
+        }
+      }
       const assessment = plan.assessments.find((item) => item.exactModel === revision.exactModel);
       if (!assessment?.confident) continue;
       try {

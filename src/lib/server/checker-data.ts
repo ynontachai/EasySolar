@@ -2,6 +2,7 @@ import { demoInverters, demoPvModules } from "@/data/demo-catalog";
 import type { CheckerEquipmentOption } from "@/components/checker-workspace";
 import { evaluateSizing } from "@/domain/sizing/engine";
 import { listPublishedCatalogItems } from "@/lib/server/datasheet-repository";
+import { listPublishedDatasheetThumbnails } from "@/lib/server/datasheet-thumbnail-repository";
 import { resolveInverter, resolvePvModule } from "@/lib/server/equipment-resolver";
 
 export const DEFAULT_ASSUMPTIONS = {
@@ -41,27 +42,33 @@ function toDemoOption(
 // only while that category has nothing published yet.
 export async function loadCheckerData() {
   const published = (await listPublishedCatalogItems()) ?? [];
+  const thumbnails = await listPublishedDatasheetThumbnails(published.map((item) => item.revisionId));
   const allowDemo =
     process.env.NODE_ENV !== "production" ||
     (process.env.CI === "true" && process.env.EASYSOLAR_E2E_ALLOW_DEMO === "true");
-  const toOption = (item: (typeof published)[number]): CheckerEquipmentOption => ({
-    batteryVoltageClass: item.batteryVoltageClass,
-    datasheetPath: item.downloadPath,
-    imageAlt: item.imageAlt,
-    imageUrl: item.imageAssetId ? `/api/v1/product-media/${item.imageAssetId}` : null,
-    inverterType: item.inverterType,
-    isDemo: false,
-    manufacturer: item.manufacturer,
-    familyId: item.familyId,
-    familyIdentifier: item.familyIdentifier,
-    familyName: item.familyName,
-    model: item.exactModel,
-    phaseCount: item.phaseCount,
-    primarySpec: item.primarySpec,
-    revisionLabel: item.revisionLabel,
-    secondarySpec: item.secondarySpec,
-    value: item.id,
-  });
+  const toOption = (item: (typeof published)[number]): CheckerEquipmentOption => {
+    const thumbnail = thumbnails.get(item.revisionId);
+    const imageUrl = thumbnail ? `/api/v1/datasheet-thumbnails/${thumbnail.assetId}`
+      : item.imageAssetId ? `/api/v1/product-media/${item.imageAssetId}` : null;
+    return {
+      batteryVoltageClass: item.batteryVoltageClass,
+      datasheetPath: item.downloadPath,
+      imageAlt: thumbnail?.altText ?? item.imageAlt,
+      imageUrl,
+      inverterType: item.inverterType,
+      isDemo: false,
+      manufacturer: item.manufacturer,
+      familyId: item.familyId,
+      familyIdentifier: item.familyIdentifier,
+      familyName: item.familyName,
+      model: item.exactModel,
+      phaseCount: item.phaseCount,
+      primarySpec: item.primarySpec,
+      revisionLabel: item.revisionLabel,
+      secondarySpec: item.secondarySpec,
+      value: item.id,
+    };
+  };
 
   const publishedPv = published.filter((item) => item.category === "pv_module").map(toOption);
   const publishedInverters = published.filter((item) => item.category === "inverter").map(toOption);

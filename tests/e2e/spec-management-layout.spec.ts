@@ -25,7 +25,7 @@ const markup = `
                 <td data-label="Published revision">2026-11-18</td>
                 <td data-label="Key spec">10 kW · 1,000 Vdc max</td>
                 <td data-label="Dropdown status"><span class="admin-spec-status" data-active="true">Active</span></td>
-                <td data-label="Action"><form><button class="spec-activation-button" data-next-active="false">Deactivate Model</button></form></td>
+                <td data-label="Action"><form><button class="spec-activation-button" data-next-active="false">Deactivate Model</button></form><a class="admin-spec-thumbnail-link" href="#revision-thumbnail-heading">ตรวจรูปจาก Datasheet</a></td>
               </tr>
               <tr>
                 <td data-label="Model"><strong>INV-12K</strong><small>Updated today</small></td>
@@ -53,6 +53,7 @@ for (const viewport of [
 
     await expect(page.getByRole("button", { name: "Deactivate Brand" })).toBeVisible();
     await expect(page.getByRole("button", { exact: true, name: "Activate Model" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "ตรวจรูปจาก Datasheet" })).toBeVisible();
     await expect(page.getByText("Inactive", { exact: true })).toBeVisible();
     expect(await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

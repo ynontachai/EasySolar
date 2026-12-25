@@ -20,6 +20,13 @@ for (const viewport of viewports) {
     await expect(page).toHaveURL(/\/checker$/);
     await expect(page.locator("#calculator")).toBeVisible();
     await expect(page.locator("#inverter-model")).toContainText("10 kW");
+    for (const selector of ["#inverter-model", "#pv-module-size"]) {
+      const preview = page.locator(`${selector} .product-thumbnail`);
+      await expect(preview).toBeVisible();
+      const box = await preview.boundingBox();
+      expect(box?.width).toBe(36);
+      expect(box?.height).toBe(36);
+    }
     await expect(page.locator(".picker").first().locator(".field-group > label")).toHaveText([
       "ยี่ห้อ",
       "ประเภท",
@@ -63,6 +70,7 @@ for (const viewport of viewports) {
     await page.locator("#inverter-model").click();
     const modelList = page.locator("#inverter-model-listbox");
     await expect(modelList).toBeVisible();
+    await expect(modelList.getByRole("option", { selected: true }).locator(".product-thumbnail")).toBeVisible();
     await expect(page.locator(".theme-select__popover input[type=search]")).toHaveCount(0);
     await expect(page.locator("#inverter-model")).toBeFocused();
     await modelList.getByRole("option", { selected: true }).click();

@@ -162,6 +162,7 @@ function PvModulePicker({
           onValueChange={onChange}
           options={sizes.map((option) => ({
             description: `${option.model} · ${option.secondarySpec}`,
+            imageUrl: option.imageUrl,
             label: option.primarySpec,
             value: option.value,
           }))}
@@ -261,6 +262,7 @@ function InverterPicker({
                 ? option.batteryVoltageClass?.toUpperCase() ?? "ไม่ระบุ LV/HV"
                 : "ไม่ใช้แบตเตอรี่",
             ].join(" · "),
+            imageUrl: option.imageUrl,
             label: option.model,
             value: option.value,
           }))}
