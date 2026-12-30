@@ -40,7 +40,7 @@ function toDemoOption(
 
 // A category with published equipment shows only published items; demo data appears
 // only while that category has nothing published yet.
-export async function loadCheckerData() {
+export async function loadCatalogOptions() {
   const published = (await listPublishedCatalogItems()) ?? [];
   const thumbnails = await listPublishedDatasheetThumbnails(published.map((item) => item.revisionId));
   const allowDemo =
@@ -83,9 +83,14 @@ export async function loadCheckerData() {
       ? demoInverters.map(toDemoOption)
       : [];
 
+  return { inverterOptions, pvOptions, hasPublished: publishedPv.length > 0 || publishedInverters.length > 0 };
+}
+
+export async function loadCheckerData() {
+  const { inverterOptions, pvOptions, hasPublished } = await loadCatalogOptions();
   if (!pvOptions.length || !inverterOptions.length) {
     return {
-      hasPublished: publishedPv.length > 0 || publishedInverters.length > 0,
+      hasPublished,
       initialInverterId: "",
       initialPvModuleId: "",
       initialResult: null,
@@ -108,7 +113,7 @@ export async function loadCheckerData() {
       : null;
 
   return {
-    hasPublished: publishedPv.length > 0 || publishedInverters.length > 0,
+    hasPublished,
     initialInverterId: inverterOptions[0].value,
     initialPvModuleId: pvOptions[0].value,
     initialResult,

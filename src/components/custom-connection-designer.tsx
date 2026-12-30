@@ -89,11 +89,11 @@ function resultLabel(status: CustomCheckStatus) {
   return "ยังตรวจแบบ Custom ได้ไม่ครบ";
 }
 
-export function CustomConnectionDesigner({ result, onMockOrder }: { result: SizingResult; onMockOrder?: (layout: CustomTrackerLayout[]) => void }) {
+export function CustomConnectionDesigner({ result, initialLayout, onAdd }: { result: SizingResult; initialLayout?: CustomTrackerLayout[]; onAdd?: (layout: CustomTrackerLayout[]) => void }) {
   const [layout, setLayout] = useState<CustomTrackerLayout[]>(() =>
-    createDefaultCustomLayout(result),
+    initialLayout ?? createDefaultCustomLayout(result),
   );
-  const [evaluation, setEvaluation] = useState<CustomLayoutEvaluation | null>(null);
+  const [evaluation, setEvaluation] = useState<CustomLayoutEvaluation | null>(() => initialLayout ? evaluateCustomLayout(result, initialLayout) : null);
 
   function updateSeriesModules(trackerIndex: number, stringIndex: number, nextValue: number) {
     const normalized = Number.isFinite(nextValue)
@@ -323,8 +323,8 @@ export function CustomConnectionDesigner({ result, onMockOrder }: { result: Sizi
             ))}
           </div>
           <div className="mock-checkout__candidate-action">
-            {evaluation.overallStatus === "PASS" && !evaluation.blockingReasons.length && !result.blockingReasons.length && onMockOrder ? (
-              <button type="button" className="button button--sun" onClick={() => onMockOrder(layout)}>สั่งซื้อแบบนี้</button>
+            {evaluation.overallStatus === "PASS" && !evaluation.blockingReasons.length && !result.blockingReasons.length && onAdd ? (
+              <button type="button" className="button button--sun" id="add-custom" onClick={() => onAdd(layout)}>เพิ่มลงตะกร้า</button>
             ) : <p>ยังเลือกสั่งซื้อแบบ Custom ไม่ได้: ต้องตรวจผ่านและใช้ผลคำนวณล่าสุด</p>}
           </div>
         </section>

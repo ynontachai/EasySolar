@@ -10,7 +10,7 @@ for (const viewport of viewports) {
   test(`${viewport.name} reflows without horizontal overflow`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("จับคู่แผงโซลาร์");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("วันนี้คุณอยากทำอะไร");
     await expect(page.locator(".calc__pickers")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
     await page.getByRole("link", { name: "เริ่มคำนวณจับคู่" }).click();
@@ -92,10 +92,11 @@ for (const viewport of viewports) {
     const engineering = page.locator(".calc__engineering");
     await expect(layouts).toBeVisible();
     await expect(engineering).not.toHaveAttribute("open", "");
-    expect(await layouts.evaluate((element) => Boolean(element.compareDocumentPosition(document.querySelector(".calc__engineering")!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+    expect(await layouts.evaluate((element) => Boolean(element.compareDocumentPosition(document.querySelector(".calc__engineering")!) & Node.DOCUMENT_POSITION_PRECEDING))).toBe(true);
     await engineering.locator("summary").click();
     await expect(page.getByRole("heading", { name: "MPPT 1 / MPPT 2", exact: true })).toBeVisible();
     await expect(page.getByText("กระแสออกแบบวงจร", { exact: false })).toHaveCount(0);
+    await page.getByRole("button", { name: "ออกแบบเอง Custom" }).click();
     await expect(page.getByRole("heading", { name: /ออกแบบการต่อแบบ Custom/ })).toBeVisible();
     await expect(page.getByRole("link", { name: "ส่งให้ทีมวิศวกรตรวจทาน" })).toHaveCount(0);
 
@@ -140,6 +141,7 @@ test("formula uses datasheet percent units and incomplete data blocks ordering",
 test("custom layout follows inverter MPPT and string input counts", async ({ page }) => {
   await page.goto("/checker");
 
+  await page.getByRole("button", { name: "ออกแบบเอง Custom" }).click();
   await expect(page.getByRole("spinbutton", { name: /จำนวนแผง MPPT \d String \d$/ })).toHaveCount(2);
   await expect(page.getByRole("spinbutton", { name: /String 2$/ })).toHaveCount(0);
   await page.getByRole("button", { name: "ตรวจสอบแบบ Custom" }).click();
@@ -172,8 +174,8 @@ test("legacy anchors still lead to the checker and its review flow", async ({ pa
   await page.goto("/#calculator");
   await expect(page.getByRole("link", { name: "เริ่มคำนวณจับคู่" })).toBeVisible();
   await page.goto("/#order");
-  await expect(page.locator("#order").getByRole("link", { name: "เข้าเครื่องมือ" })).toBeVisible();
-  await page.locator("#order").getByRole("link", { name: "เข้าเครื่องมือ" }).click();
+  await expect(page.locator("#order").getByRole("link", { name: "เริ่มคำนวณจับคู่" })).toBeVisible();
+  await page.locator("#order").getByRole("link", { name: "เริ่มคำนวณจับคู่" }).click();
   await expect(page).toHaveURL(/\/checker$/);
   await expect(page.getByRole("link", { name: "หน้าหลัก", exact: true })).toBeVisible();
   await expect(page.locator("#order")).toBeVisible();

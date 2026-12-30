@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { AlertTriangle, Check, ChevronRight, Download, X } from "lucide-react";
 import {
@@ -9,8 +9,11 @@ import {
 } from "@/domain/sizing/constants";
 import type { RuleFinding, RuleStatus, SizingResult } from "@/domain/sizing/types";
 import { CustomConnectionDesigner } from "@/components/custom-connection-designer";
-import { MockCheckout } from "@/components/mock-checkout";
-import { canSelectCandidate, createMockSnapshot, getMockDraft, type MockDraft, type MockSelection } from "@/domain/commerce/mock-checkout";
+import { useRouter } from "next/navigation";
+import { addToCart } from "./cart-store";
+import { setLine } from "@/domain/commerce/cart";
+import { getMaxUsableStrings, type CustomTrackerLayout } from "@/domain/sizing/custom-layout";
+import { canSelectCandidate, createMockSnapshot, type MockSelection } from "@/domain/commerce/mock-checkout";
 import { ThemeSelect } from "@/components/theme-select";
 
 export interface CheckerEquipmentOption {
@@ -387,6 +390,7 @@ function FindingRow({ finding }: { finding: RuleFinding }) {
         <small>
           {finding.measured} · เกณฑ์ {finding.limit}
         </small>
+        <small>{finding.rationale}</small>
       </span>
     </li>
   );
@@ -424,6 +428,98 @@ function groupTrackersBySeriesRange(trackers: TrackerWalkthrough[]) {
   return [...groups.values()];
 }
 
+type Candidate = SizingResult["candidates"][number];
+
+function EngineeringDrawer({ candidate, onDismiss, onFormula }: {
+  candidate: Candidate; onDismiss: () => void; onFormula: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  function dismiss() {
+    // Close while the dialog is still attached so the browser restores focus.
+    ref.current?.close();
+    onDismiss();
+  }
+  return (
+    <dialog ref={ref} className="engineering-drawer" aria-labelledby="drawer-title"
+      onCancel={(event) => { event.preventDefault(); dismiss(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
+      <div>
+        <header>
+          <h2 id="drawer-title">ผลตรวจแบบที่ {candidate.rank}</h2>
+          <button type="button" onClick={dismiss}><X size={18} /> กลับ</button>
+        </header>
+        <p>{candidate.totalModules} แผง · {(candidate.totalDcPowerWp / 1000).toFixed(2)} kWp · DC/AC {candidate.designDcAcRatio.toFixed(2)}</p>
+        <button className="text-link" onClick={() => { ref.current?.close(); onFormula(); }}>ดูสเปกและสูตรที่ใช้ร่วมกัน <ChevronRight size={16} /></button>
+        <ul className="calc__rows calc__rows--findings">
+          {candidate.findings.map((finding, index) => <FindingRow key={index} finding={finding} />)}
+        </ul>
+      </div>
+    </dialog>
+  );
+}
+
+function CandidateMetrics({ candidate }: { candidate: Candidate }) {
+  const checks = [
+    ["R01_COLD_VOC", "Voc เย็น"], ["R02_HOT_VMP", "Vmp ร้อน"],
+    ["R05_OPERATING_CURRENT", "Imp"], ["R06_SHORT_CIRCUIT_CURRENT", "Isc"],
+  ];
+  return <>
+    <dl className="design-metrics">
+      {checks.map(([rule, label]) => {
+        const rows = candidate.findings.filter((finding) => finding.ruleId === rule);
+        const values = [...new Set(rows.map((row) => row.measured))];
+        const measurements = values.length > 1
+          ? rows.map((row) => `${row.label.split(" · ").at(-1)} · ${row.measured}`).join(" / ")
+          : values[0];
+        return <div key={rule}><dt>{label}</dt><dd>{measurements || "ข้อมูลไม่ครบ"}</dd></div>;
+      })}
+    </dl>
+    {candidate.findings.filter((row) => row.status !== "PASS" && row.group !== "SCOPE").map((row, i) => (
+      <p className="notice" key={i}>{row.label} · {row.measured}</p>
+    ))}
+  </>;
+}
+
+function LimitsSummary({ result }: { result: SizingResult }) {
+  const { maxModules, trackers } = result.walkthrough;
+  const ranges = trackers.map(({ seriesRange: { minModules, maxModules } }) =>
+    minModules === null || maxModules === null ? "ข้อมูลไม่ครบ" : minModules > maxModules ? "ไม่มีช่วงที่ใช้ได้" : `${minModules}–${maxModules}`);
+  function summarize(values: string[]) {
+    if (new Set(values).size === 1) return values[0];
+    return values.map((value, i) => `#${trackers[i].trackerIndex} · ${value}`).join(" / ") || "—";
+  }
+  return (
+    <section className="limits">
+      <h2>ผลคำนวณเบื้องต้น</h2>
+      <dl className="design-metrics">
+        <div><dt>แผงสูงสุดตามกำลัง PV</dt><dd>{maxModules ? `${maxModules.modules} แผง` : "ไม่ระบุ"}</dd></div>
+        <div><dt>แผงต่อ String</dt><dd>{summarize(ranges)}</dd></div>
+        <div><dt>String สูงสุดต่อ MPPT</dt><dd>{summarize(trackers.map((tracker) => String(getMaxUsableStrings(tracker))))}</dd></div>
+        <div><dt>จำนวน MPPT</dt><dd>{trackers.length}</dd></div>
+      </dl>
+    </section>
+  );
+}
+
+// Keep the in-progress design in this browser tab across client-side cart navigation.
+type ReturnDesign = {
+  result: SizingResult;
+  custom?: CustomTrackerLayout[];
+  target: string;
+  fields: {
+    tcellMinC: number; tcellMaxC: number; targetDcPowerKw: number; currentSafetyFactor: number;
+    overrideMaxDcPowerKw: string; overrideStartupVoltageV: string; overrideBetaVocPercent: string;
+    overrideBetaVmpPercent: string; bifacialMode: "" | "USER_DESIGN_CASE"; rearGainPercent: string;
+    rearPmaxWp: string; rearVocV: string; rearVmpV: string; rearIscA: string; rearImpA: string;
+  };
+};
+let returnDesign: ReturnDesign | undefined;
+
 export function CheckerWorkspace({
   initialInverterId,
   initialPvModuleId,
@@ -432,36 +528,63 @@ export function CheckerWorkspace({
   lineOaUrl,
   pvOptions,
 }: CheckerWorkspaceProps) {
-  const [tcellMinC, setTcellMinC] = useState(-10);
-  const [tcellMaxC, setTcellMaxC] = useState(70);
-  const [targetDcPowerKw, setTargetDcPowerKw] = useState(11);
-  const [currentSafetyFactor, setCurrentSafetyFactor] = useState(1.25);
-  const [pvModule, setPvModule] = useState(initialPvModuleId);
-  const [inverter, setInverter] = useState(initialInverterId);
-  const [result, setResult] = useState(initialResult);
+  const router = useRouter();
+  const [saved] = useState(() => {
+    const draft = returnDesign;
+    if (!draft || !inverterOptions.some((item) => item.value === draft.result.equipment.inverter.id)
+      || !pvOptions.some((item) => item.value === draft.result.equipment.pvModule.id)) return undefined;
+    return draft;
+  });
+  const [custom, setCustom] = useState(Boolean(saved?.custom));
+  const [detail, setDetail] = useState<Candidate | null>(null);
+  const formulas = useRef<HTMLDetailsElement>(null);
+  const [cartError, setCartError] = useState("");
+  useEffect(() => {
+    if (!saved) return;
+    const frame = requestAnimationFrame(() => {
+      const action = document.getElementById(saved.target);
+      action?.focus({ preventScroll: true });
+      action?.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [saved]);
+  const [tcellMinC, setTcellMinC] = useState(saved?.fields.tcellMinC ?? -10);
+  const [tcellMaxC, setTcellMaxC] = useState(saved?.fields.tcellMaxC ?? 70);
+  const [targetDcPowerKw, setTargetDcPowerKw] = useState(saved?.fields.targetDcPowerKw ?? 11);
+  const [currentSafetyFactor, setCurrentSafetyFactor] = useState(saved?.fields.currentSafetyFactor ?? 1.25);
+  const [pvModule, setPvModule] = useState(saved?.result.equipment.pvModule.id ?? initialPvModuleId);
+  const [inverter, setInverter] = useState(saved?.result.equipment.inverter.id ?? initialInverterId);
+  const [result, setResult] = useState(saved?.result ?? initialResult);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [overrideMaxDcPowerKw, setOverrideMaxDcPowerKw] = useState("");
-  const [overrideStartupVoltageV, setOverrideStartupVoltageV] = useState("");
-  const [overrideBetaVocPercent, setOverrideBetaVocPercent] = useState("");
-  const [overrideBetaVmpPercent, setOverrideBetaVmpPercent] = useState("");
-  const [bifacialMode, setBifacialMode] = useState<"" | "USER_DESIGN_CASE">("");
-  const [rearGainPercent, setRearGainPercent] = useState("");
-  const [rearPmaxWp, setRearPmaxWp] = useState("");
-  const [rearVocV, setRearVocV] = useState("");
-  const [rearVmpV, setRearVmpV] = useState("");
-  const [rearIscA, setRearIscA] = useState("");
-  const [rearImpA, setRearImpA] = useState("");
+  const [overrideMaxDcPowerKw, setOverrideMaxDcPowerKw] = useState(saved?.fields.overrideMaxDcPowerKw ?? "");
+  const [overrideStartupVoltageV, setOverrideStartupVoltageV] = useState(saved?.fields.overrideStartupVoltageV ?? "");
+  const [overrideBetaVocPercent, setOverrideBetaVocPercent] = useState(saved?.fields.overrideBetaVocPercent ?? "");
+  const [overrideBetaVmpPercent, setOverrideBetaVmpPercent] = useState(saved?.fields.overrideBetaVmpPercent ?? "");
+  const [bifacialMode, setBifacialMode] = useState<"" | "USER_DESIGN_CASE">(saved?.fields.bifacialMode ?? "");
+  const [rearGainPercent, setRearGainPercent] = useState(saved?.fields.rearGainPercent ?? "");
+  const [rearPmaxWp, setRearPmaxWp] = useState(saved?.fields.rearPmaxWp ?? "");
+  const [rearVocV, setRearVocV] = useState(saved?.fields.rearVocV ?? "");
+  const [rearVmpV, setRearVmpV] = useState(saved?.fields.rearVmpV ?? "");
+  const [rearIscA, setRearIscA] = useState(saved?.fields.rearIscA ?? "");
+  const [rearImpA, setRearImpA] = useState(saved?.fields.rearImpA ?? "");
   const latestRequest = useRef(0);
   const editVersion = useRef(0);
   const [assumptionsDirty, setAssumptionsDirty] = useState(false);
-  const [checkoutDraft, setCheckoutDraft] = useState<MockDraft | null>(null);
-  const mockDrafts = useRef(new Map<string, MockDraft>());
-
-  function openMockCheckout(selection: MockSelection) {
-    if (!resultIsCurrent || assumptionsDirty || checkoutDraft) return;
+  function addDesign(selection: MockSelection) {
+    if (!resultIsCurrent || assumptionsDirty) return;
     const snapshot = createMockSnapshot(result, selection);
-    if (snapshot) setCheckoutDraft(getMockDraft(mockDrafts.current, snapshot));
+    if (!snapshot) return;
+    if (!addToCart(setLine(snapshot))) {
+      setCartError("เพิ่มได้สูงสุด 999 ชุดต่อรายการ");
+      return;
+    }
+    returnDesign = {
+      result, custom: selection.kind === "custom" ? selection.layout : undefined,
+      target: selection.kind === "custom" ? "add-custom" : `add-${selection.candidateId}`,
+      fields: { tcellMinC, tcellMaxC, targetDcPowerKw, currentSafetyFactor, overrideMaxDcPowerKw, overrideStartupVoltageV, overrideBetaVocPercent, overrideBetaVmpPercent, bifacialMode, rearGainPercent, rearPmaxWp, rearVocV, rearVmpV, rearIscA, rearImpA },
+    };
+    router.push("/cart?from=checker");
   }
 
   function clearOverrides() {
@@ -483,6 +606,8 @@ export function CheckerWorkspace({
     const inverterId = next.inverter ?? inverter;
     const requestId = ++latestRequest.current;
     const submittedVersion = editVersion.current;
+    returnDesign = undefined;
+    setCartError("");
     setIsLoading(true);
     setErrorMessage("");
 
@@ -593,62 +718,10 @@ export function CheckerWorkspace({
         ) : null}
       </div>
 
+      {resultIsCurrent && assumptionsDirty && <p role="status" className="notice">กำลังแสดงผลเดิม กรุณาคำนวณใหม่หลังแก้เงื่อนไข</p>}
+      {resultIsCurrent && <LimitsSummary result={result} />}
       {resultIsCurrent ? (
-        <section className="calc__steps calc__layouts" aria-labelledby="layout-heading">
-          <h2 id="layout-heading">เลือกแบบการต่อ</h2>
-          {assumptionsDirty ? <p role="status" className="form-error">มีการแก้เงื่อนไข โปรดคำนวณใหม่ก่อนเลือกสั่งซื้อ</p> : null}
-          <Step
-            number={1}
-            title={`รูปแบบการต่อที่เหมาะสม (DC/AC ${MIN_RECOMMENDED_DC_AC_RATIO.toFixed(2)}–${MAX_RECOMMENDED_DC_AC_RATIO.toFixed(2)})`}
-          >
-            {result.candidates.length ? (
-              <div className="layout-list">
-                {result.candidates.map((candidate) => (
-                  <article className="layout-card" key={candidate.id}>
-                    <header>
-                      <strong>
-                        แบบที่ {candidate.rank} · {(candidate.totalDcPowerWp / 1000).toFixed(2)} kWp · {candidate.totalModules} แผง
-                      </strong>
-                      <span>
-                        DC/AC {candidate.designDcAcRatio.toFixed(2)}
-                        {candidate.designTotalDcPowerWp !== candidate.totalDcPowerWp
-                          ? ` · กำลังออกแบบ ${(candidate.designTotalDcPowerWp / 1000).toFixed(2)} kW`
-                          : ""}
-                      </span>
-                    </header>
-                    <ConnectionLayout candidate={candidate} />
-                    <div className="mock-checkout__candidate-action">
-                      {!assumptionsDirty && canSelectCandidate(result, candidate) ? (
-                        <button type="button" className="button button--sun" onClick={() => openMockCheckout({ kind: "recommended", candidateId: candidate.id })}>สั่งซื้อแบบนี้</button>
-                      ) : <p>ยังเลือกสั่งซื้อไม่ได้: {assumptionsDirty ? "ต้องคำนวณใหม่" : "ผลตรวจยังไม่ผ่านหรือข้อมูลไม่ครบ"}</p>}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="calc__missing">
-                <p>
-                  {result.blockingReasons.length
-                    ? "ระบบไม่สร้างชุดแนะนำจนกว่าข้อมูลสำคัญจะครบและผ่านการตรวจสอบ"
-                    : `ไม่พบรูปแบบการต่อที่ผ่านเงื่อนไขและมี DC/AC อยู่ในช่วง ${MIN_RECOMMENDED_DC_AC_RATIO.toFixed(2)}–${MAX_RECOMMENDED_DC_AC_RATIO.toFixed(2)} ลองเปลี่ยนรุ่นหรือปรับเงื่อนไขด้านล่าง`}
-                </p>
-                {result.blockingReasons.length ? (
-                  <ul>
-                    {result.blockingReasons.map((reason) => <li key={reason}>{reason}</li>)}
-                  </ul>
-                ) : null}
-              </div>
-            )}
-          </Step>
-
-          <Step number={2} title="ออกแบบการต่อแบบ Custom">
-            <CustomConnectionDesigner key={result.calculationId} result={result} onMockOrder={assumptionsDirty ? undefined : (layout) => openMockCheckout({ kind: "custom", layout })} />
-          </Step>
-        </section>
-      ) : null}
-
-      {resultIsCurrent ? (
-        <details className="calc__advanced calc__engineering">
+        <details ref={formulas} className="calc__advanced calc__engineering">
           <summary>ดูสเปกอุปกรณ์และสูตรการคำนวณ</summary>
           <div className="calc__engineering-content">
             <div className="calc__specs">
@@ -950,16 +1023,82 @@ export function CheckerWorkspace({
         </details>
       ) : null}
 
-      {resultIsCurrent && bestCandidate ? (
-        <details className="calc__advanced">
-          <summary>ดูรายละเอียดรายข้อ (สำหรับวิศวกร)</summary>
-          <ul className="calc__rows calc__rows--findings">
-            {bestCandidate.findings.map((finding, index) => (
-              <FindingRow finding={finding} key={`${finding.ruleId}-${index}`} />
-            ))}
-          </ul>
-        </details>
+      {resultIsCurrent ? (
+        <section className="calc__steps calc__layouts" aria-labelledby="layout-heading">
+          <h2 id="layout-heading">เลือกแบบการต่อ</h2>
+          <div className="choice-bar" role="group" aria-label="วิธีออกแบบ">
+            <button aria-pressed={!custom} onClick={() => setCustom(false)}>แบบแนะนำ ({result.candidates.length})</button>
+            <button aria-pressed={custom} onClick={() => setCustom(true)}>ออกแบบเอง Custom</button>
+          </div>
+          {cartError && <p role="alert">{cartError}</p>}
+          <div hidden={custom}>
+            <Step
+              number={1}
+              title={`รูปแบบการต่อที่เหมาะสม (DC/AC ${MIN_RECOMMENDED_DC_AC_RATIO.toFixed(2)}–${MAX_RECOMMENDED_DC_AC_RATIO.toFixed(2)})`}
+            >
+              {result.candidates.length ? (
+                <div className="layout-list">
+                  {result.candidates.map((candidate) => (
+                    <article className="layout-card" key={candidate.id}>
+                      <header>
+                        <strong>
+                          แบบที่ {candidate.rank} · {(candidate.totalDcPowerWp / 1000).toFixed(2)} kWp · {candidate.totalModules} แผง
+                        </strong>
+                        <span>
+                          {canSelectCandidate(result, candidate) && !assumptionsDirty ? "✓ ผ่านเบื้องต้น · " : ""}DC/AC {candidate.designDcAcRatio.toFixed(2)}
+                          {candidate.designTotalDcPowerWp !== candidate.totalDcPowerWp
+                            ? ` · กำลังออกแบบ ${(candidate.designTotalDcPowerWp / 1000).toFixed(2)} kW`
+                            : ""}
+                        </span>
+                      </header>
+                      <ConnectionLayout candidate={candidate} />
+                      <CandidateMetrics candidate={candidate} />
+                      <div className="candidate-actions">
+                        <button className="button button--outline" aria-haspopup="dialog" onClick={() => setDetail(candidate)}>ดูรายละเอียดการคำนวณ</button>
+                        {!assumptionsDirty && canSelectCandidate(result, candidate) ? (
+                          <button type="button" className="button button--sun" id={`add-${candidate.id}`} onClick={() => addDesign({ kind: "recommended", candidateId: candidate.id })}>เพิ่มลงตะกร้า</button>
+                        ) : <p>ยังเลือกสั่งซื้อไม่ได้: {assumptionsDirty ? "ต้องคำนวณใหม่" : "ผลตรวจยังไม่ผ่านหรือข้อมูลไม่ครบ"}</p>}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="calc__missing">
+                  <p>
+                    {result.blockingReasons.length
+                      ? "ระบบไม่สร้างชุดแนะนำจนกว่าข้อมูลสำคัญจะครบและผ่านการตรวจสอบ"
+                      : `ไม่พบรูปแบบการต่อที่ผ่านเงื่อนไขและมี DC/AC อยู่ในช่วง ${MIN_RECOMMENDED_DC_AC_RATIO.toFixed(2)}–${MAX_RECOMMENDED_DC_AC_RATIO.toFixed(2)} ลองเปลี่ยนรุ่นหรือปรับเงื่อนไขด้านบน`}
+                  </p>
+                  {result.blockingReasons.length ? (
+                    <ul>
+                      {result.blockingReasons.map((reason) => <li key={reason}>{reason}</li>)}
+                    </ul>
+                  ) : null}
+                </div>
+              )}
+            </Step>
+          </div>
+          <div hidden={!custom}>
+            <Step number={2} title="ออกแบบการต่อแบบ Custom">
+              <CustomConnectionDesigner
+                key={result.calculationId}
+                result={result}
+                initialLayout={saved?.result === result ? saved.custom : undefined}
+                onAdd={assumptionsDirty ? undefined : (layout) => addDesign({ kind: "custom", layout })}
+              />
+            </Step>
+          </div>
+        </section>
       ) : null}
+
+      {detail && <EngineeringDrawer candidate={detail} onDismiss={() => setDetail(null)} onFormula={() => {
+        setDetail(null);
+        if (formulas.current) {
+          formulas.current.open = true;
+          formulas.current.querySelector("summary")?.focus();
+          formulas.current.scrollIntoView({ block: "start" });
+        }
+      }} />}
 
       {resultIsCurrent ? (
         <section className={`line-cta${canOrder ? "" : " line-cta--blocked"}`} id="order">
@@ -982,8 +1121,6 @@ export function CheckerWorkspace({
           ) : null}
         </section>
       ) : <div id="order" />}
-
-      {checkoutDraft ? <MockCheckout draft={checkoutDraft} onClose={() => setCheckoutDraft(null)} /> : null}
 
       <p className="calc__disclaimer">
         ผลคำนวณเบื้องต้นสำหรับฝั่ง DC เท่านั้น ไม่ใช่แบบรับรองวิศวกรรม ควรให้วิศวกรและคู่มือผู้ผลิตตรวจทานก่อนติดตั้ง

@@ -1,49 +1,51 @@
 import Link from "next/link";
-import { ChevronRight, ClipboardCheck, ScanLine, SlidersHorizontal } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
-const steps = [
-  { icon: ScanLine, title: "เลือกอุปกรณ์", description: "เลือกยี่ห้อ รุ่นอินเวอร์เตอร์ และกำลังแผงจากข้อมูลที่เผยแพร่" },
-  { icon: SlidersHorizontal, title: "เปรียบเทียบรูปแบบการต่อ", description: "ดูแบบแนะนำหรือออกแบบ String และ MPPT เองตามข้อจำกัดของอุปกรณ์" },
-  { icon: ClipboardCheck, title: "ตรวจรายละเอียด", description: "เปิดดู Datasheet สูตร และผลตรวจรายข้อก่อนส่งให้ทีมวิศวกรตรวจทาน" },
-];
+function SolarDiagram({ connected }: { connected: boolean }) {
+  return (
+    <svg className="solar-diagram" viewBox="0 0 400 156" fill="none" aria-hidden="true">
+      <circle cx={connected ? 252 : 192} cy="68" r="60" fill="#ffad33" />
+      <g stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+        {connected && <path d="M131 100h62q9 0 9-9V75q0-9 9-9h45M154 121h63q9 0 9-9V92q0-9 9-9h21" />}
+        <g transform={connected ? "translate(60 35) skewX(-14)" : "translate(85 20) skewX(-14)"}>
+          <rect width="124" height="102" rx="3" fill="#ecf1ff" />
+          <rect x="5" y="5" width="114" height="92" fill="#3452a4" stroke="#192950" />
+          <path d="M24 5v92M43 5v92M62 5v92M81 5v92M100 5v92M5 28h114M5 51h114M5 74h114" stroke="#d1ddff" strokeWidth="1.4" />
+        </g>
+        <g transform={connected ? "translate(256 31)" : "translate(216 44)"}>
+          <rect x="4" y="4" width="86" height="92" rx="12" fill="currentColor" />
+          <rect width="86" height="92" rx="12" fill="#fffef8" stroke="#18294d" />
+          <path d="M1 67h84" stroke="#18294d" />
+          <rect x="27" y="23" width="32" height="13" rx="6.5" fill="#18294d" stroke="none" />
+          <circle cx="36" cy="29" r="3" fill="#73e5c4" stroke="none" />
+          <path d="M28 94v8m14-8v8m14-8v8" strokeWidth="5" />
+        </g>
+      </g>
+    </svg>
+  );
+}
 
 export default function HomePage() {
   return (
-    <main className="landing">
+    <main className="solar-page">
       <SiteHeader currentPage="home" />
-      <section className="landing-hero" id="calculator" aria-labelledby="landing-title">
-        <p className="eyebrow landing-hero__eyebrow">PV EQUIPMENT INTELLIGENCE</p>
-        <h1 id="landing-title">
-          จับคู่แผงโซลาร์กับอินเวอร์เตอร์
-          <br />
-          ให้เป็นเรื่องง่าย <em>แค่คลิก</em>
-        </h1>
-        <p>เปรียบเทียบอุปกรณ์ หาแบบต่อที่เหมาะสม และตรวจสอบที่มาของผลคำนวณได้ในที่เดียว</p>
-        <Link className="button button--sun landing-hero__cta" href="/checker">
-          เริ่มคำนวณจับคู่ <ChevronRight aria-hidden="true" size={20} />
-        </Link>
-        <p className="landing-hero__note">สำหรับ EPC ผู้ติดตั้ง และวิศวกรโซลาร์ · ผลคำนวณเบื้องต้น ไม่ใช่แบบรับรอง</p>
-      </section>
-      <section className="landing-journey" aria-labelledby="journey-title">
-        <h2 id="journey-title">เลือก ตรวจสอบ แล้วนำไปออกแบบต่อ</h2>
-        <ol className="landing-journey__steps">
-          {steps.map(({ icon: Icon, title, description }, index) => (
-            <li key={title}>
-              <span className="landing-journey__index">0{index + 1}</span>
-              <Icon aria-hidden="true" size={28} strokeWidth={1.8} />
-              <h3>{title}</h3>
-              <p>{description}</p>
-            </li>
-          ))}
-        </ol>
-        <div className="landing-review" id="order">
-          <div>
-            <h2>มีแบบที่ต้องการตรวจทาน?</h2>
-            <p>เลือกชุดอุปกรณ์ในเครื่องมือ และตรวจสอบผลก่อนส่งให้ทีมวิศวกร</p>
-          </div>
-          <Link className="button button--outline" href="/checker">เข้าเครื่องมือ <ChevronRight aria-hidden="true" size={18} /></Link>
+      <section className="shop-shell service-hub" id="calculator">
+        <h1>วันนี้คุณอยากทำอะไร<span>?</span></h1>
+        <div className="service-options" id="order">
+          <Link href="/checker" className="service-option" aria-labelledby="design-action">
+            <SolarDiagram connected />
+            <h2>คำนวณและจัดชุดโซลาร์</h2>
+            <p>จับคู่แผงกับอินเวอร์เตอร์ เปรียบเทียบการต่อ String และดูผลตรวจแต่ละ MPPT</p>
+            <span id="design-action" className="button button--sun">เริ่มคำนวณจับคู่ <ArrowRight size={18} /></span>
+          </Link>
+          <Link href="/products" className="service-option" aria-labelledby="products-action">
+            <SolarDiagram connected={false} />
+            <h2>เลือกซื้ออุปกรณ์รายชิ้น</h2>
+            <p>ค้นหาแผงโซลาร์และอินเวอร์เตอร์ตามยี่ห้อ รุ่น หรือกำลังไฟ</p>
+            <span id="products-action" className="button button--ink">ดูอุปกรณ์ <ArrowRight size={18} /></span>
+          </Link>
         </div>
       </section>
       <SiteFooter />
